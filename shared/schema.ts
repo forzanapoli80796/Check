@@ -62,6 +62,19 @@ export const checklists = pgTable("checklists", {
 });
 
 // Teig-Produktions-Tabelle für Wochentage (Montag-Sonntag)
+// Transactional outbox: one durable delivery record per MHD checklist.
+export const mhdMailJobs = pgTable("mhd_mail_jobs", {
+  checklistId: varchar("checklist_id").primaryKey().references(() => checklists.id, { onDelete: "cascade" }),
+  status: text("status").notNull().default("pending"),
+  attempts: integer("attempts").notNull().default(0),
+  nextAttemptAt: timestamp("next_attempt_at").defaultNow(),
+  lockedUntil: timestamp("locked_until"),
+  lockToken: text("lock_token"),
+  lastError: text("last_error"),
+  sentAt: timestamp("sent_at"),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
 export const teigProduction = pgTable("teig_production", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   weekday: integer("weekday").notNull(), // 1=Montag, 2=Dienstag, ..., 7=Sonntag
@@ -254,3 +267,59 @@ export const insertTerminalQuizQuestionSchema = createInsertSchema(terminalQuizQ
 });
 export type InsertTerminalQuizQuestion = z.infer<typeof insertTerminalQuizQuestionSchema>;
 export type TerminalQuizQuestion = typeof terminalQuizQuestions.$inferSelect;
+
+export const cateringDeliverySchema = z.object({
+  id: z.string().uuid(),
+  store: z.enum(["JP23", "KP5", "TS17"]).optional(),
+  vehicle: z.enum(["Auto", "E-Bike"]),
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Bitte eine gültige Lieferzeit eingeben."),
+  itemCount: z.number().int().min(1).max(1000000),
+}).strict();
+export type CateringDelivery = z.infer<typeof cateringDeliverySchema>;
+
+export const cateringEvents = pgTable("catering_events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  date: date("date").notNull(),
+  time: text("time").notNull(),
+  store: text("store").notNull(),
+  address: text("address").notNull(),
+  fulfillmentType: text("fulfillment_type").$type<"delivery" | "pickup">().notNull().default("delivery"),
+  deliveries: jsonb("deliveries").$type<CateringDelivery[]>().notNull().default(sql`'[]'::jsonb`),
+  order: text("order").notNull(),
+  notes: text("notes").notNull().default(""),
+  contactName: text("contact_name").notNull(),
+  contactPhone: text("contact_phone").notNull(),
+  email: text("email").notNull().default(""),
+  billingAddress: text("billing_address").notNull().default(""),
+  paid: boolean("paid").notNull().default(false),
+  invoiced: boolean("invoiced").notNull().default(false),
+  invoiceNumber: text("invoice_number").notNull().default(""),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+export const cateringEventInputSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
+    const parsed = new Date(`${value}T12:00:00Z`);
+    return value >= "1900-01-01" && value <= "9999-12-31" && !isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  }, "Bitte ein gültiges Datum eingeben."),
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Bitte eine gültige Uhrzeit eingeben."),
+  store: z.enum(["JP23", "KP5", "TS17"]),
+  fulfillmentType: z.enum(["delivery", "pickup"]).default("delivery"),
+  address: z.string().trim().max(2000).default(""),
+  deliveries: z.array(cateringDeliverySchema).max(100).refine(rows => rows.length !== 1, "Bitte mindestens zwei Lieferungen anlegen.")
+    .refine(rows => new Set(rows.map(row => row.id)).size === rows.length, "Lieferungen müssen eindeutig sein.").default([]),
+  order: z.string().trim().min(1).max(10000),
+  notes: z.string().trim().max(10000).default(""),
+  contactName: z.string().trim().min(1).max(200),
+  contactPhone: z.string().trim().min(1).max(80),
+  email: z.string().trim().max(254).refine(value => value === "" || z.string().email().safeParse(value).success, "Bitte eine gültige E-Mail-Adresse eingeben.").default(""),
+  billingAddress: z.string().trim().max(2000).default(""),
+  paid: z.boolean().default(false),
+  invoiced: z.boolean(),
+  invoiceNumber: z.string().trim().max(100).default(""),
+}).strict().superRefine((value, ctx) => {
+  if (value.fulfillmentType === "delivery" && !value.address) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["address"], message: "Bitte eine Lieferadresse eingeben." });
+  }
+});
+export type CateringEvent = typeof cateringEvents.$inferSelect;

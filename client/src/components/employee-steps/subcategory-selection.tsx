@@ -208,6 +208,8 @@ export default function SubcategorySelection({ state, updateState, goBack }: Sub
 
     // MHD-Check: JP23+KP5 → Frühschicht, TS17 → START (=Frühschicht) freitags
     if (sub.name === 'MHD-Check') {
+      // Preview-only inspection: production keeps its Friday/early-shift rule.
+      if (import.meta.env.DEV) return true;
       if (todayJS !== 5) return false;
       return state.selectedShift === 'frühschicht';
     }

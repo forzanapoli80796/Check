@@ -1,16 +1,19 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
-import { getStorage } from "./storage";
+import { DatabaseStorage, getStorage } from "./storage";
+import { registerMhdMailRoutes } from "./mhd-mail-routes";
+import { registerCateringRoutes, setCateringAdminCookie } from "./catering-routes";
+import { wakeMhdMailWorker } from "./mhd-mail-queue";
 import {
   sendKugelnWarningEmail,
   sendKugelnLeftoverWarningEmail,
-  sendMhdChecklistEmail,
   getEmailNotificationsSettings,
   saveEmailNotificationsSettings,
   DEFAULT_EMAIL_NOTIFICATIONS_SETTINGS,
 } from "./email";
 import { insertCategorySchema, insertTaskSchema, insertChecklistSchema, insertTeigProductionSchema, insertInventoryItemSchema, insertTerminalQuizQuestionSchema } from "@shared/schema";
 import { z } from "zod";
+import { encodeMhdItems, mhdItemsSchema } from "@shared/mhd-items";
 import {
   ObjectStorageService,
   ObjectNotFoundError,
@@ -33,6 +36,8 @@ import {
 import { sanitizeWhiteboardMessage, whiteboardMessageHasText } from "@shared/whiteboard";
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  registerMhdMailRoutes(app);
+  registerCateringRoutes(app);
   // Admin verification
   app.post("/api/admin/verify", async (req, res) => {
     try {
@@ -44,6 +49,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const correctPassword = adminPassword?.settingValue || "0001";
       
       if (code === correctPassword) {
+        setCateringAdminCookie(res);
         res.json({ success: true });
       } else {
         res.status(401).json({ success: false, message: "Invalid admin code" });
@@ -803,6 +809,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Extract special fields before validation
       const { 
+        mhdItems,
         mhdExpiryDate, 
         mhdProductDetails,
         mhdStockCount,
@@ -821,6 +828,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Validate base checklist data
       const validatedData = insertChecklistSchema.parse(baseData);
+      let multiItemFields = {};
+      if (mhdItems !== undefined) {
+        const parsedItems = mhdItemsSchema.safeParse(mhdItems);
+        if (!parsedItems.success) {
+          return res.status(400).json({ message: "Bitte für jeden Artikel Produkt, gültiges MHD und Lagerbestand angeben.", errors: parsedItems.error.flatten() });
+        }
+        const category = await storage.getCategoryById(validatedData.categoryId);
+        if (category?.name !== "MHD-Check") {
+          return res.status(400).json({ message: "MHD-Artikel sind nur für den MHD-Check zulässig." });
+        }
+        multiItemFields = encodeMhdItems(parsedItems.data);
+      }
       
       // Add special fields if present
       const checklistData: any = {
@@ -828,6 +847,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         mhdExpiryDate: mhdExpiryDate || null,
         mhdProductDetails: mhdProductDetails || null,
         mhdStockCount: mhdStockCount != null && mhdStockCount !== "" ? String(mhdStockCount) : null,
+        ...multiItemFields,
         lateShiftDate: lateShiftDate || null,
         ballsForTomorrow: ballsForTomorrow || null,
         newBalls: newBalls || null,
@@ -840,48 +860,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
         signature: signature || null,
       };
       
+      const isMhd = (await storage.getCategoryById(checklistData.categoryId))?.name === "MHD-Check";
+      if (isMhd && !(storage instanceof DatabaseStorage)) {
+        return res.status(503).json({ message: "MHD-Liste kann derzeit nicht dauerhaft gespeichert werden. Bitte später erneut versuchen." });
+      }
       const checklist = await storage.createChecklist(checklistData);
 
       // The category is resolved on the server. Never use a client-provided
       // name/field to decide whether an MHD notification should be sent.
-      let emailStatus: {
-        status: "sent" | "failed" | "not_applicable";
-        error?: string;
-      } = { status: "not_applicable" };
-      try {
-        const category = await storage.getCategoryById(checklist.categoryId);
-        if (category && category.name === "MHD-Check") {
-          try {
-            const tasks = await storage.getTasksByCategory(checklist.categoryId);
-            const result = await sendMhdChecklistEmail({
-              checklist,
-              category,
-              tasks,
-            });
-            emailStatus = result.sent
-              ? { status: "sent" }
-              : result.skipped
-                ? { status: "not_applicable" }
-                : { status: "failed", error: result.error || "E-Mail konnte nicht versendet werden." };
-          } catch (error) {
-            // The checklist has already been persisted. Report the mail failure
-            // explicitly instead of turning a successful submission into a
-            // retry prompt (which could create a duplicate checklist).
-            console.error("[E-Mail] MHD-Check notification failed after checklist save:", error);
-            emailStatus = {
-              status: "failed",
-              error: "E-Mail konnte nicht versendet werden.",
-            };
-          }
-        }
-      } catch (error) {
-        // Even category lookup failures must not hide the saved checklist.
-        console.error("[E-Mail] Could not resolve checklist category after save:", error);
-        emailStatus = {
-          status: "failed",
-          error: "E-Mail konnte nicht versendet werden.",
-        };
-      }
+      // Checklist and delivery job commit together. SMTP is never on the request
+      // path, so an SMTP timeout cannot cause a duplicate checklist submission.
+      const emailStatus = { status: isMhd ? "queued" : "not_applicable" };
+      if (isMhd) wakeMhdMailWorker();
 
       res.json({ ...checklist, emailStatus });
 

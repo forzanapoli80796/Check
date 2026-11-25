@@ -4,6 +4,7 @@ import { setupVite, serveStatic, log } from "./vite";
 import { db } from "./db";
 import { categories, tasks } from "@shared/schema";
 import { eq, like, or } from "drizzle-orm";
+import { startMhdMailWorker } from "./mhd-mail-queue";
 
 const app = express();
 app.use(express.json({ limit: '50mb' }));
@@ -205,6 +206,7 @@ app.use((req, res, next) => {
     reusePort: true,
   }, () => {
     log(`serving on port ${port}`);
+    startMhdMailWorker();
   });
 
   // Graceful shutdown so the port is released before a restart starts a new process

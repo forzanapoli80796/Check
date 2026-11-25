@@ -17,6 +17,7 @@ import WhiteboardManagement from "@/components/admin-tabs/whiteboard-management"
 import Pruefplan from "@/components/admin-tabs/pruefplan";
 import EmailNotifications from "@/components/admin-tabs/email-notifications";
 import QuizManagement from "@/components/admin-tabs/quiz-management";
+import CateringCalendar from "@/components/admin-tabs/catering-calendar";
 import { AdminTabState } from "@/lib/types";
 
 
@@ -28,6 +29,7 @@ export default function AdminDashboard() {
     { value: 'submitted', label: 'Eingereichte Listen' },
     { value: 'categories', label: 'Arbeitsbereiche' },
     { value: 'teig', label: 'Teig-Planung' },
+    { value: 'catering-calendar', label: 'Catering Kalender' },
     { value: 'whiteboard', label: 'Digitales Whiteboard' },
     { value: 'quiz', label: 'Terminal Quiz' },
     { value: 'pruefplan', label: 'Prüfplan Sonderlisten' },
@@ -37,6 +39,12 @@ export default function AdminDashboard() {
 
   const renderTabContent = () => {
     switch (activeTab) {
+      case 'catering-calendar':
+        return (
+          <ErrorBoundary>
+            <CateringCalendar />
+          </ErrorBoundary>
+        );
       case 'submitted':
         return (
           <ErrorBoundary>

@@ -14,6 +14,7 @@ import { apiRequest } from "@/lib/queryClient";
 import type { Checklist, Category, Task, InventoryItem } from "@shared/schema";
 import { STORES } from "@/lib/types";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { getMhdItems } from "@shared/mhd-items";
 
 export default function SubmittedLists() {
   const { t, language } = useLanguage();
@@ -399,22 +400,13 @@ export default function SubmittedLists() {
                         : (language === 'de' ? 'Nicht angegeben' : 'Not provided')}
                     </span>
                   </div>
-                  <div>
-                    <span className="text-sm font-medium text-gray-600">
-                      {language === 'de' ? 'Produkt:' : 'Product:'}
-                    </span>
-                    <p className="text-sm mt-1">
-                      {selectedChecklist.mhdProductDetails || (language === 'de' ? 'Nicht angegeben' : 'Not provided')}
-                    </p>
-                  </div>
-                  <div>
-                    <span className="text-sm font-medium text-gray-600">
-                      {language === 'de' ? 'Menge auf Lager:' : 'Stock quantity:'}
-                    </span>
-                    <p className="text-sm mt-1">
-                      {selectedChecklist.mhdStockCount || (language === 'de' ? 'Nicht angegeben' : 'Not provided')}
-                    </p>
-                  </div>
+                  {getMhdItems(selectedChecklist).map((item, index) => (
+                    <div key={index} className="rounded-md border border-blue-200 bg-white p-3 text-sm space-y-1">
+                      <p className="font-semibold break-words">{index + 1}. {item.product || (language === 'de' ? 'Nicht angegeben' : 'Not provided')}</p>
+                      <p>MHD: {item.expiryDate ? format(new Date(`${item.expiryDate}T00:00:00`), "dd.MM.yyyy") : "—"}</p>
+                      <p className="break-words">{language === 'de' ? 'Lagerbestand' : 'Stock'}: {item.stock || "—"}</p>
+                    </div>
+                  ))}
                 </div>
               )}
 

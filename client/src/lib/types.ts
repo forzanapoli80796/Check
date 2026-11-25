@@ -19,13 +19,13 @@ export interface EmployeeWorkflowState {
 
   // Set after submission so an MHD mail failure can be shown without asking
   // the employee to submit the already-saved checklist again.
-  mhdEmailStatus?: 'sent' | 'failed' | 'not_applicable';
+  mhdEmailStatus?: 'sent' | 'failed' | 'not_applicable' | 'queued';
 
   navigationHistory?: EmployeeWorkflowState['step'][]; // History of steps for consistent back navigation
 }
 
 export interface AdminTabState {
-  activeTab: 'submitted' | 'categories' | 'teig' | 'settings' | 'whiteboard' | 'pruefplan' | 'email-notifications' | 'quiz';
+  activeTab: 'submitted' | 'categories' | 'teig' | 'settings' | 'whiteboard' | 'pruefplan' | 'email-notifications' | 'quiz' | 'catering-calendar';
 }
 
 export const STORES = ['JP23', 'KP5', 'TS17'] as const;

@@ -1,6 +1,7 @@
 import nodemailer from "nodemailer";
 import { getStorage } from "./storage";
 import type { Category, Checklist, Task } from "@shared/schema";
+import { getMhdItems } from "@shared/mhd-items";
 
 export const NOTIFICATION_RECIPIENT = "bestellung@forzanapoli.de";
 export const MHD_NOTIFICATION_RECIPIENT = "mhd@forzanapoli.de";
@@ -23,6 +24,7 @@ export interface EmailSendResult {
   sent: boolean;
   error?: string;
   skipped?: boolean;
+  permanent?: boolean;
 }
 
 function isStoreEnabled(config: EmailNotificationConfig, store: string): boolean {
@@ -113,6 +115,9 @@ function createTransporter() {
     port,
     secure: port === 465,
     auth: { user, pass },
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 20000,
   });
 }
 
@@ -121,6 +126,7 @@ async function dispatchEmail(
   body: string,
   logLabel: string,
   recipient: string = NOTIFICATION_RECIPIENT,
+  messageId?: string,
 ): Promise<EmailSendResult> {
   const transporter = createTransporter();
 
@@ -138,12 +144,20 @@ async function dispatchEmail(
       to: recipient,
       subject,
       text: body,
+      messageId,
     });
     console.log(`[E-Mail] ${logLabel} erfolgreich gesendet`);
     return { sent: true };
-  } catch (err) {
+  } catch (err: any) {
     console.error(`[E-Mail] Fehler beim Senden (${logLabel}):`, err);
-    return { sent: false, error: "E-Mail konnte nicht versendet werden." };
+    const code = Number(err?.responseCode);
+    return {
+      sent: false,
+      error: Number.isInteger(code) && code >= 400 && code <= 599
+        ? `Mailserver hat den Versand mit SMTP ${code} abgelehnt.`
+        : "E-Mail konnte nicht versendet werden (Verbindung oder SMTP-Konfiguration prüfen).",
+      permanent: code >= 500 && code <= 599,
+    };
   }
 }
 
@@ -267,8 +281,12 @@ export function buildMhdChecklistEmail(params: {
     "",
     "MHD-Daten:",
     `- Frühestes MHD / Ablaufdatum: ${displayValue(checklist.mhdExpiryDate)}`,
-    `- Produkte: ${displayValue(checklist.mhdProductDetails)}`,
-    `- Bestand: ${displayValue(checklist.mhdStockCount)}`,
+    ...getMhdItems(checklist).flatMap((item, index) => [
+      "",
+      `Artikel ${index + 1}: ${displayValue(item.product)}`,
+      `- MHD / Ablaufdatum: ${displayValue(item.expiryDate)}`,
+      `- Bestand: ${displayValue(item.stock)}`,
+    ]),
     "",
     "Checklisten-Antworten:",
     ...(taskLines.length > 0 ? taskLines : ["- Keine Aufgaben übermittelt"]),
@@ -310,5 +328,6 @@ export async function sendMhdChecklistEmail(params: {
     body,
     `MHD-Check für Store ${params.checklist.store}`,
     MHD_NOTIFICATION_RECIPIENT,
+    `<mhd-${params.checklist.id}@forzacheck.de>`,
   );
 }

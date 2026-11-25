@@ -1,0 +1,39 @@
+.catering-calendar {
+  --catering-ink: #203c3a;
+  --catering-muted: #607673;
+  --catering-line: #dbe6e2;
+  --catering-wash: #f2f7f4;
+  --catering-accent: #216a5d;
+  color: var(--catering-ink);
+}
+.catering-calendar .catering-heading { letter-spacing: -.035em; }
+.catering-fulfillment { display: inline-block; border-radius: 5px; padding: 4px 8px; font-size: 12px; font-weight: 800; background: #dbeafe; color: #1e40af; }
+.catering-fulfillment[data-type=pickup] { background: #ede9fe; color: #5b21b6; }
+.catering-fulfillment-compact { display: block; padding: 2px 0; font-size: clamp(7px, 1.6vw, 10px); text-align: center; }
+.catering-calendar .catering-panel { border: 1px solid var(--catering-line); border-radius: 14px; overflow: hidden; }
+.catering-calendar .catering-primary { background: var(--catering-accent); color: #f8fcfa; }
+.catering-calendar .catering-primary:hover { background: #185347; }
+.catering-calendar .catering-day {
+  display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start;
+  min-width: 0; min-height: 96px; padding: 9px;
+  border-top: 1px solid var(--catering-line); border-right: 1px solid var(--catering-line);
+  text-align: left; background: #fafcfb;
+}
+.catering-calendar .catering-day:nth-child(7n) { border-right: 0; }
+.catering-calendar .catering-day:hover { background: #eaf3ee; }
+.catering-calendar .catering-day[data-outside=true] { background: #f1f5f2; color: #7e8f89; }
+.catering-calendar .catering-day[aria-pressed=true] { background: #e1efe8; box-shadow: inset 0 0 0 2px var(--catering-accent); }
+.catering-calendar .catering-day:focus-visible { outline: 3px solid #216a5d; outline-offset: -3px; z-index: 1; }
+.catering-calendar .catering-day-number { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; font-size: 13px; font-weight: 600; }
+.catering-calendar .catering-day-number[data-today=true] { border-radius: 50%; background: var(--catering-accent); color: #f8fcfa; }
+.catering-store { display: inline-flex; align-items: center; gap: 5px; border-radius: 5px; padding: 3px 7px; font-size: 11px; font-weight: 700; letter-spacing: .02em; }
+.catering-store[data-store=JP23] { background: #dcefe8; color: #205f4d; }
+.catering-store[data-store=KP5] { background: #e5eaf6; color: #3f547c; }
+.catering-store[data-store=TS17] { background: #f6e9d7; color: #805925; }
+.catering-dialog label { color: #304c46; font-weight: 500; font-size: 13px; }
+.catering-dialog input, .catering-dialog textarea, .catering-dialog select { background: #fafcfb; }
+.catering-calendar .catering-detail { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 639px) {
+  .catering-calendar .catering-day { padding: 5px 3px; min-height: 74px; }
+  .catering-calendar .catering-day-number { width: 24px; height: 24px; font-size: 12px; }
+}

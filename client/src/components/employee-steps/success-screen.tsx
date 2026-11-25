@@ -38,6 +38,11 @@ export default function SuccessScreen({ state, updateState, goBack }: SuccessScr
         <p className="text-gray-600 mb-6">
           Deine Aufgaben wurden erfolgreich dokumentiert und gespeichert.
         </p>
+        {state.mhdEmailStatus === 'queued' && (
+          <p className="mb-6 rounded border border-blue-200 bg-blue-50 p-3 text-sm">
+            Der E-Mail-Auftrag ist gespeichert. Bei aktivierten MHD-Benachrichtigungen wird die Liste automatisch versendet; vorübergehende Versandfehler werden erneut versucht. Bitte die Liste nicht erneut einreichen.
+          </p>
+        )}
         {state.mhdEmailStatus === 'failed' && (
           <div className="mb-6 rounded-lg border border-amber-300 bg-amber-50 p-4 text-left text-amber-900">
             <div className="flex items-start gap-2">

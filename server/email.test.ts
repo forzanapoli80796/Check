@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { encodeMhdItems, getMhdItems } from "../shared/mhd-items";
 
 // Keep these tests independent of the application's database and SMTP
 // configuration. The imported modules only create clients; no connection or
@@ -161,4 +162,26 @@ test("MHD stock count survives checklist persistence", async () => {
   strictEqual(checklist.mhdStockCount, "7");
   strictEqual(checklist.mhdExpiryDate, "2025-12-31");
   strictEqual(checklist.mhdProductDetails, "Mozzarella");
+});
+
+test("multiple MHD products survive persistence and all appear in the email", async () => {
+  const storage = new MemStorage();
+  const category = (await storage.getCategories()).find(cat => cat.name === "MHD-Check")!;
+  const items = [
+    { product: "Mozzarella", expiryDate: "2026-11-01", stock: "3 kg" },
+    { product: "Salami", expiryDate: "2026-10-29", stock: "4 Packungen" },
+  ];
+  const saved = await storage.createChecklist({
+    categoryId: category.id, employeeName: "Test", store: "KP5",
+    shiftType: "keine_schicht", completedTasks: [],
+    ...encodeMhdItems(items),
+  });
+  assert.deepEqual(getMhdItems(saved), items);
+  const { body } = buildMhdChecklistEmail({ checklist: saved, category, tasks: [] });
+  for (const item of items) {
+    assert.ok(body.includes(item.product));
+    assert.ok(body.includes(item.expiryDate));
+    assert.ok(body.includes(item.stock));
+  }
+  assert.equal(body.includes("MHD_ITEMS_V1:"), false);
 });

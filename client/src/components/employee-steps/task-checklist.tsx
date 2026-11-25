@@ -14,6 +14,8 @@ import { EmployeeWorkflowState } from "@/lib/types";
 import { Task, Category } from "@shared/schema";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { getTranslatedTask } from "@/lib/taskTranslations";
+import { mhdItemsSchema } from "@shared/mhd-items";
+import { MhdItemsForm, newMhdDraft } from "./mhd-items-form";
 
 interface TaskChecklistProps {
   state: EmployeeWorkflowState;
@@ -24,9 +26,7 @@ interface TaskChecklistProps {
 export default function TaskChecklist({ state, updateState, goBack }: TaskChecklistProps) {
   const { t, language } = useLanguage();
   const [completedTasks, setCompletedTasks] = useState<string[]>(state.completedTasks);
-  const [earliestExpiryDate, setEarliestExpiryDate] = useState<string>("");
-  const [productDetails, setProductDetails] = useState<string>("");
-  const [mhdStockCount, setMhdStockCount] = useState<string>("");
+  const [mhdItems, setMhdItems] = useState(() => [newMhdDraft()]);
   const [lateShiftDate, setLateShiftDate] = useState<string>("");
   const [ballsForTomorrow, setBallsForTomorrow] = useState<string>("");
   const [newBalls, setNewBalls] = useState<string>("");
@@ -80,9 +80,7 @@ export default function TaskChecklist({ state, updateState, goBack }: TaskCheckl
       
       // Add special fields based on category (areaName defined at component level)
       if (areaName === 'MHD-Check') {
-        submissionData.mhdExpiryDate = earliestExpiryDate || null;
-        submissionData.mhdProductDetails = productDetails || null;
-        submissionData.mhdStockCount = mhdStockCount || null;
+        submissionData.mhdItems = mhdItemsSchema.parse(mhdItems);
       } else if (
         areaName === 'Mengenformular Spätschicht' ||
         areaName === 'Küche Spätschicht – Checkliste & Mengenformular'
@@ -336,7 +334,7 @@ export default function TaskChecklist({ state, updateState, goBack }: TaskCheckl
 
   const signatureDone = !needsSignature || !!signature;
 
-  const mhdDone = areaName !== 'MHD-Check' || (!!earliestExpiryDate && !!productDetails && !!mhdStockCount);
+  const mhdDone = areaName !== 'MHD-Check' || mhdItemsSchema.safeParse(mhdItems).success;
 
   const canSubmit = allTasksDone && mengenformularDone && signatureDone && mhdDone;
 
@@ -511,48 +509,8 @@ export default function TaskChecklist({ state, updateState, goBack }: TaskCheckl
 
         {/* MHD-Check specific fields */}
         {areaName === 'MHD-Check' && (
-          <div className="space-y-4 mb-6 p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
-            <div>
-              <Label className="text-sm font-medium mb-2 block">
-                <CalendarDays className="inline mr-2" size={16} />
-                {language === 'de' ? 'Welches MHD ist das jüngste und läuft zuerst ab?' : 'Which expiry date is the earliest and expires first?'}
-                <span className="text-red-500 ml-1">*</span>
-              </Label>
-              <Input
-                type="date"
-                value={earliestExpiryDate}
-                onChange={(e) => setEarliestExpiryDate(e.target.value)}
-                className={`w-full ${!earliestExpiryDate ? 'border-red-300' : ''}`}
-              />
-            </div>
-            <div>
-              <Label htmlFor="product-details" className="text-sm font-medium mb-2 block">
-                {language === 'de' ? 'Welches Produkt?' : 'Which product?'}
-                <span className="text-red-500 ml-1">*</span>
-              </Label>
-              <Textarea
-                id="product-details"
-                value={productDetails}
-                onChange={(e) => setProductDetails(e.target.value)}
-                placeholder={language === 'de' ? 'Gib hier das Produkt ein...' : 'Enter the product here...'}
-                className={`w-full min-h-[80px] ${!productDetails ? 'border-red-300' : ''}`}
-              />
-            </div>
-            <div>
-              <Label htmlFor="mhd-stock-count" className="text-sm font-medium mb-2 block">
-                {language === 'de' ? 'Wie viel ist davon auf Lager?' : 'How much is in stock?'}
-                <span className="text-red-500 ml-1">*</span>
-              </Label>
-              <Input
-                id="mhd-stock-count"
-                type="text"
-                value={mhdStockCount}
-                onChange={(e) => setMhdStockCount(e.target.value)}
-                placeholder={language === 'de' ? 'Menge eingeben...' : 'Enter quantity...'}
-                className={`w-full ${!mhdStockCount ? 'border-red-300' : ''}`}
-              />
-            </div>
-          </div>
+          <MhdItemsForm items={mhdItems} onChange={setMhdItems} language={language}
+            disabled={submitMutation.isPending} />
         )}
 
         {/* Mengenformular Spätschicht specific fields */}

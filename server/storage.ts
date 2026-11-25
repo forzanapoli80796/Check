@@ -1,7 +1,7 @@
 import { type Category, type InsertCategory, type Task, type InsertTask, type Checklist, type InsertChecklist, type TeigProduction, type InsertTeigProduction, type TeigProductionHistory, type InventoryItem, type InsertInventoryItem, type EmployeeMessage, type InsertEmployeeMessage, type StoreWhiteboard, type InsertStoreWhiteboard, type WhiteboardRead, type InsertWhiteboardRead, type Setting, type InsertSetting, type AppSetting, type InsertAppSetting, type TerminalQuizQuestion, type InsertTerminalQuizQuestion } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
-import { categories, tasks, checklists, teigProduction, teigProductionHistory, inventoryItems, employeeMessages, storeWhiteboard, whiteboardReads, settings, appSettings, terminalQuizQuestions } from "@shared/schema";
+import { categories, tasks, checklists, mhdMailJobs, teigProduction, teigProductionHistory, inventoryItems, employeeMessages, storeWhiteboard, whiteboardReads, settings, appSettings, terminalQuizQuestions } from "@shared/schema";
 import { eq, sql, and } from "drizzle-orm";
 
 export interface IStorage {
@@ -279,7 +279,8 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createChecklist(insertChecklist: InsertChecklist): Promise<Checklist> {
-    const [checklist] = await db
+    return db.transaction(async (tx) => {
+    const [checklist] = await tx
       .insert(checklists)
       .values({
         ...insertChecklist,
@@ -302,7 +303,17 @@ export class DatabaseStorage implements IStorage {
         signature: (insertChecklist as any).signature || null,
       })
       .returning();
+    const [category] = await tx.select().from(categories).where(eq(categories.id, checklist.categoryId));
+    if (category?.name === "MHD-Check") {
+      const [config] = await tx.select().from(appSettings).where(eq(appSettings.settingKey, "email_notifications_config"));
+      const enabled = !config || JSON.parse(config.settingValue)?.mhdCheck?.enabled !== false;
+      await tx.insert(mhdMailJobs).values({
+        checklistId: checklist.id,
+        status: enabled ? "pending" : "paused",
+      });
+    }
     return checklist;
+    });
   }
 
   async deleteChecklist(id: string): Promise<boolean> {
