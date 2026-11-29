@@ -1,4 +1,5 @@
 import { useState, useRef } from "react";
+import { GithubBackupSummary, type GithubBackupSummaryData } from "./github-backup-summary";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -148,7 +149,7 @@ export function SettingsManagement() {
     }
   };
 
-  const { data: githubStatus, refetch: refetchGithubStatus } = useQuery<{ lastBackup: string | null; hasToken: boolean }>({
+  const { data: githubStatus, refetch: refetchGithubStatus } = useQuery<{ lastBackup: string | null; hasToken: boolean; lastSummary: GithubBackupSummaryData | null }>({
     queryKey: ["/api/admin/github-backup/status"],
     retry: false,
   });
@@ -164,7 +165,9 @@ export function SettingsManagement() {
       const data = await res.json();
       if (data.success) {
         const fileInfo = data.filesCount ? ` (${data.filesCount} Dateien)` : "";
-        setGithubResult({ ok: true, msg: `Quellcode erfolgreich auf GitHub gesichert${fileInfo}.` });
+        setGithubResult(data.verified === false
+          ? { ok: false, msg: "Upload gesendet, aber von GitHub nicht bestätigt. Bitte erneut versuchen." }
+          : { ok: true, msg: `Quellcode erfolgreich auf GitHub gesichert${fileInfo}.` });
         refetchGithubStatus();
       } else {
         setGithubResult({ ok: false, msg: data.message || "Backup fehlgeschlagen." });
@@ -402,6 +405,11 @@ export function SettingsManagement() {
                 : <XCircle size={16} className="shrink-0" />}
               {githubResult.msg}
             </div>
+          )}
+
+          {/* Zusammenfassung des letzten Uploads */}
+          {githubStatus?.lastSummary && !isGithubPushing && (
+            <GithubBackupSummary summary={githubStatus.lastSummary} />
           )}
 
           {/* Button */}

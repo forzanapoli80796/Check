@@ -143,8 +143,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/admin/github-backup/status", async (req, res) => {
     const storage = await getStorage();
     const setting = await storage.getAppSetting("github_backup_last");
+    const summarySetting = await storage.getAppSetting("github_backup_last_summary");
+    let lastSummary = null;
+    try { lastSummary = summarySetting?.settingValue ? JSON.parse(summarySetting.settingValue) : null; } catch { lastSummary = null; }
     const hasToken = !!process.env.GITHUB_TOKEN;
-    res.json({ lastBackup: setting?.settingValue || null, hasToken });
+    res.json({ lastBackup: setting?.settingValue || null, hasToken, lastSummary });
   });
 
   // GitHub Backup – pushes full webapp source code via GitHub Trees API
@@ -292,9 +295,42 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
+      // Verify: branch on GitHub must now point exactly at the new commit
+      const verifyRes = await fetch(`${apiBase}/git/ref/heads/${branch}`, { headers: ghHeaders });
+      const verifyData = verifyRes.ok ? await verifyRes.json() as any : null;
+      const verified = verifyData?.object?.sha === newCommit.sha;
+
+      // Summary of what changed compared to the previous backup (reported by GitHub itself)
+      let changes: { added: string[]; modified: string[]; removed: string[]; incomplete: boolean } | null = null;
+      if (baseSha) {
+        const cmpRes = await fetch(`${apiBase}/compare/${baseSha}...${newCommit.sha}`, { headers: ghHeaders });
+        if (cmpRes.ok) {
+          const cmp = await cmpRes.json() as any;
+          const files: any[] = cmp.files || [];
+          changes = {
+            added: files.filter(f => f.status === "added").map(f => f.filename),
+            modified: files.filter(f => f.status === "modified" || f.status === "renamed" || f.status === "changed").map(f => f.filename),
+            removed: files.filter(f => f.status === "removed").map(f => f.filename),
+            incomplete: files.length >= 300,
+          };
+        }
+      } else {
+        changes = { added: sourceFiles.map(f => f.path), modified: [], removed: [], incomplete: false };
+      }
+
+      const summary = {
+        timestamp,
+        filesCount: sourceFiles.length,
+        commitSha: newCommit.sha as string,
+        commitUrl: `https://github.com/${owner}/${repo}/commit/${newCommit.sha}`,
+        verified,
+        changes,
+      };
+
       const storage = await getStorage();
       await storage.updateAppSetting("github_backup_last", timestamp);
-      res.json({ success: true, timestamp, filesCount: sourceFiles.length });
+      await storage.updateAppSetting("github_backup_last_summary", JSON.stringify(summary));
+      res.json({ success: true, ...summary });
     } catch (error: any) {
       console.error("GitHub backup error:", error?.message);
       res.status(500).json({ success: false, message: "Backup fehlgeschlagen. Bitte Token und Netzwerkverbindung prüfen." });
