@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { isManagementSession } from "@/lib/management";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { SlideToUnlock } from "@/components/ui/slide-to-unlock";
@@ -49,14 +50,16 @@ export default function SubcategorySelection({ state, updateState, goBack }: Sub
     
     // Store subcategory selection – save parent area before overwriting
     // For TS17, selectedShiftPhase is already set in shift-selection → skip shift-phase
-    const needsShiftPhase = subcategory.useShifts !== false && state.selectedShift && !state.selectedShiftPhase;
+    // Betriebsleitung never uses Früh-/Spätschicht
+    const useShifts = !isManagementSession() && subcategory.useShifts !== false;
+    const needsShiftPhase = useShifts && state.selectedShift && !state.selectedShiftPhase;
     
     updateState({ 
       selectedParentArea: state.selectedArea,
       selectedArea: subcategory.id, 
       selectedAreaName: getKuecheDisplayName(subcategory.name),
-      selectedAreaUseShifts: subcategory.useShifts !== false,
-      selectedAreaType: (subcategory.categoryType as 'shifts' | 'simple' | 'inventory' | 'whiteboard') || (subcategory.useShifts !== false ? "shifts" : "simple"),
+      selectedAreaUseShifts: useShifts,
+      selectedAreaType: useShifts ? ((subcategory.categoryType as 'shifts' | 'simple' | 'inventory' | 'whiteboard') || "shifts") : (subcategory.categoryType === 'inventory' ? 'inventory' : 'simple'),
       step: needsShiftPhase ? 'shift-phase' : 'tasks'
     });
   };

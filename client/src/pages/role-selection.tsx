@@ -1,5 +1,5 @@
 import { useLocation } from "wouter";
-import { User, Settings, Cookie } from "lucide-react";
+import { User, Settings, Cookie, Briefcase } from "lucide-react";
 import AppLogo from "@/components/app-logo";
 import { useLanguage } from "@/contexts/LanguageContext";
 
@@ -10,6 +10,8 @@ export default function RoleSelection() {
   const selectRole = (role: string) => {
     if (role === 'admin') {
       navigate("/admin-login");
+    } else if (role === 'betriebsleitung') {
+      navigate("/betriebsleitung-login");
     } else if (role === 'teig') {
       navigate("/teig");
     } else {
@@ -28,9 +30,9 @@ export default function RoleSelection() {
 
       {/* Main Content - Centered */}
       <div className="flex-1 flex items-center justify-center px-4 pb-16">
-        <div className="w-full max-w-4xl">
+        <div className="w-full max-w-6xl">
           {/* Role Selection Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
             {/* Mitarbeiter Card */}
             <button
               onClick={() => selectRole('mitarbeiter')}
@@ -59,6 +61,22 @@ export default function RoleSelection() {
                 </div>
                 <h3 className="text-2xl font-bold text-gray-900">
                   {t.startPage.roles.teig}
+                </h3>
+              </div>
+            </button>
+
+            {/* Betriebsleitung Card */}
+            <button
+              onClick={() => selectRole('betriebsleitung')}
+              className="group relative bg-white rounded-3xl shadow-xl hover:shadow-2xl transition-all duration-300 p-10 border-2 border-transparent hover:border-emerald-500 hover:scale-105"
+              data-testid="button-role-betriebsleitung"
+            >
+              <div className="flex flex-col items-center text-center space-y-6">
+                <div className="w-24 h-24 bg-gradient-to-br from-emerald-500 to-emerald-600 rounded-3xl flex items-center justify-center shadow-xl group-hover:shadow-emerald-500/50 group-hover:scale-110 transition-all duration-300">
+                  <Briefcase className="text-white" size={48} />
+                </div>
+                <h3 className="text-2xl font-bold text-gray-900">
+                  {t.startPage.roles.management}
                 </h3>
               </div>
             </button>

@@ -1,5 +1,10 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import { MANAGEMENT_MISSING_SETTING_KEY } from "@shared/management";
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Calendar } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -50,6 +55,33 @@ export default function MissingChecklists() {
       const res = await fetch(`/api/missing-checklists?date=${selectedDate}`);
       if (!res.ok) throw new Error("Failed to load");
       return res.json();
+    },
+  });
+
+  const { toast } = useToast();
+  const settingUrl = `/api/settings/${MANAGEMENT_MISSING_SETTING_KEY}`;
+  const { data: managementSetting, isLoading: managementSettingLoading } = useQuery<{ value: boolean } | null>({
+    queryKey: [settingUrl],
+    queryFn: async () => {
+      const res = await fetch(settingUrl);
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error("Failed to load setting");
+      return res.json();
+    },
+  });
+  const reportManagement = managementSetting ? managementSetting.value : true;
+  const toggleManagement = useMutation({
+    mutationFn: (value: boolean) =>
+      apiRequest("PUT", settingUrl, {
+        value,
+        description: "Betriebsleitung unter Fehlende Checklisten melden",
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [settingUrl] });
+      queryClient.invalidateQueries({ queryKey: ["/api/missing-checklists"] });
+    },
+    onError: () => {
+      toast({ title: "Fehler", description: "Einstellung konnte nicht gespeichert werden.", variant: "destructive" });
     },
   });
 
@@ -112,6 +144,18 @@ export default function MissingChecklists() {
 
       {expanded && (
         <CardContent className="pt-0 px-4 pb-3">
+          <div className="flex items-center gap-2 mb-3 pb-3 border-b border-gray-200">
+            <Switch
+              id="missing-include-management"
+              checked={reportManagement}
+              disabled={managementSettingLoading || toggleManagement.isPending}
+              onCheckedChange={(checked) => toggleManagement.mutate(checked)}
+              data-testid="switch-missing-include-management"
+            />
+            <Label htmlFor="missing-include-management" className="text-sm text-gray-700 cursor-pointer">
+              Betriebsleitung melden
+            </Label>
+          </div>
           {isLoading ? (
             <div className="space-y-2">
               <Skeleton className="h-5 w-full" />

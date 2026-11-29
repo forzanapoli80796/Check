@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { noAutofillProps } from "@/lib/no-autofill";
 import { ArrowLeft, Play, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -64,16 +65,17 @@ export default function EmployeeDetails({ state, updateState, goBack }: Employee
         </div>
         <div className="space-y-4">
           <div>
-            <Label htmlFor="employee-name">
+            <Label htmlFor="forzacheck-mitarbeiter-details">
               {t.employee.detailsEntry.employeeName}
             </Label>
             <Input
-              id="employee-name"
+              id="forzacheck-mitarbeiter-details"
+              name="forzacheck-mitarbeiter-details"
               placeholder={t.employee.detailsEntry.enterName}
               value={name}
               onChange={(e) => setName(e.target.value)}
               className="mt-2"
-              autoComplete="off"
+              {...noAutofillProps}
             />
           </div>
           {/* Shift selection — not shown for TS17 (only START/ENDE in next step) */}

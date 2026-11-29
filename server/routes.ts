@@ -14,6 +14,7 @@ import {
 import { insertCategorySchema, insertTaskSchema, insertChecklistSchema, insertTeigProductionSchema, insertInventoryItemSchema, insertTerminalQuizQuestionSchema } from "@shared/schema";
 import { z } from "zod";
 import { encodeMhdItems, mhdItemsSchema } from "@shared/mhd-items";
+import { MANAGEMENT_CATEGORY_NAME, MANAGEMENT_MISSING_SETTING_KEY, MANAGEMENT_PASSWORD_KEY } from "@shared/management";
 import {
   ObjectStorageService,
   ObjectNotFoundError,
@@ -56,6 +57,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
     } catch (error) {
       console.error("Error verifying admin code:", error);
+      res.status(500).json({ success: false, message: "Server error" });
+    }
+  });
+
+  // Betriebsleitung verification (password is set by an admin in Einstellungen)
+  app.post("/api/management/verify", async (req, res) => {
+    try {
+      const { code } = req.body ?? {};
+      const storage = await getStorage();
+      const setting = await storage.getAppSetting(MANAGEMENT_PASSWORD_KEY);
+      if (!setting?.settingValue) {
+        return res.status(409).json({ success: false, message: "Für die Betriebsleitung wurde noch kein Passwort festgelegt. Bitte im Admin unter Einstellungen festlegen." });
+      }
+      if (typeof code === "string" && code === setting.settingValue) {
+        return res.json({ success: true });
+      }
+      res.status(401).json({ success: false, message: "Ungültiges Passwort" });
+    } catch (error) {
+      console.error("Error verifying management code:", error);
       res.status(500).json({ success: false, message: "Server error" });
     }
   });
@@ -631,9 +651,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
 
       // Only consider categories that are checklist-relevant (not whiteboard, not parent containers)
+      // Admin can switch off reporting for the Betriebsleitung area (default: reported)
+      const managementSetting = await storage.getSettingByKey(MANAGEMENT_MISSING_SETTING_KEY);
+      const reportManagement = managementSetting ? managementSetting.value : true;
+      const managementParentIds = new Set(
+        allCategories.filter(c => c.name === MANAGEMENT_CATEGORY_NAME && !c.parentId).map(c => c.id)
+      );
+      const isManagementCategory = (cat: { id: string; parentId: string | null }) =>
+        managementParentIds.has(cat.id) || (cat.parentId !== null && managementParentIds.has(cat.parentId));
+
       const relevantCategories = allCategories.filter(cat =>
         cat.categoryType !== 'whiteboard' &&
-        !cat.isSubcategoryParent
+        !cat.isSubcategoryParent &&
+        (reportManagement || !isManagementCategory(cat))
       );
 
       const STORES = ['JP23', 'KP5', 'TS17'];

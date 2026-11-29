@@ -17,6 +17,7 @@ export function SettingsManagement() {
   const { toast } = useToast();
   const [appPassword, setAppPassword] = useState("");
   const [adminPassword, setAdminPassword] = useState("");
+  const [managementPassword, setManagementPassword] = useState("");
 
   const { data: appPassData } = useQuery({
     queryKey: ["/api/app-settings/app_password"],
@@ -53,6 +54,25 @@ export function SettingsManagement() {
     },
     onError: () => {
       toast({ title: "Fehler", description: "Admin-Passwort konnte nicht geändert werden.", variant: "destructive" });
+    },
+  });
+
+  const { data: managementPassData, isError: managementPassMissing } = useQuery({
+    queryKey: ["/api/app-settings/management_password"],
+    retry: false,
+  });
+
+  const updateManagementPasswordMutation = useMutation({
+    mutationFn: async (password: string) => {
+      await apiRequest("PUT", "/api/app-settings/management_password", { value: password });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/app-settings/management_password"] });
+      toast({ title: "Erfolgreich geändert", description: "Das Passwort für die Betriebsleitung wurde gespeichert." });
+      setManagementPassword("");
+    },
+    onError: () => {
+      toast({ title: "Fehler", description: "Passwort für die Betriebsleitung konnte nicht gespeichert werden.", variant: "destructive" });
     },
   });
 
@@ -236,6 +256,34 @@ export function SettingsManagement() {
                 data-testid="button-update-admin-password"
               >
                 {updateAdminPasswordMutation.isPending ? (
+                  <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Speichern...</>
+                ) : "Ändern"}
+              </Button>
+            </div>
+          </div>
+
+          <div className="border-t pt-4">
+            <Label htmlFor="management-password" className="font-medium">Passwort Betriebsleitung</Label>
+            <p className="text-sm text-gray-600 mb-2">
+              {managementPassMissing || !(managementPassData as any)?.settingValue
+                ? "Noch nicht festgelegt – die Betriebsleitung kann sich erst nach dem Festlegen anmelden."
+                : `Aktuelles Passwort: ${(managementPassData as any).settingValue}`}
+            </p>
+            <div className="flex gap-2">
+              <Input
+                id="management-password"
+                type="text"
+                placeholder="Neues Passwort eingeben"
+                value={managementPassword}
+                onChange={e => setManagementPassword(e.target.value)}
+                data-testid="input-management-password"
+              />
+              <Button
+                onClick={() => updateManagementPasswordMutation.mutate(managementPassword.trim())}
+                disabled={!managementPassword.trim() || updateManagementPasswordMutation.isPending}
+                data-testid="button-update-management-password"
+              >
+                {updateManagementPasswordMutation.isPending ? (
                   <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Speichern...</>
                 ) : "Ändern"}
               </Button>

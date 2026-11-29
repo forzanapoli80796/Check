@@ -10,6 +10,7 @@ import NotFound from "@/pages/not-found";
 import AppPassword from "@/pages/app-password";
 import RoleSelection from "@/pages/role-selection";
 import AdminLogin from "@/pages/admin-login";
+import ManagementLogin from "@/pages/management-login";
 import EmployeeWorkflow from "@/pages/employee-workflow";
 import EmployeePassword from "@/pages/employee-password";
 import AdminDashboard from "@/pages/admin-dashboard";
@@ -33,6 +34,11 @@ function Router() {
       <Route path="/admin-login">
         <AuthWrapper>
           <AdminLogin />
+        </AuthWrapper>
+      </Route>
+      <Route path="/betriebsleitung-login">
+        <AuthWrapper>
+          <ManagementLogin />
         </AuthWrapper>
       </Route>
       <Route path="/employee-password">

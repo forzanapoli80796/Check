@@ -1,4 +1,5 @@
 import { useState, useRef } from "react";
+import { noAutofillProps } from "@/lib/no-autofill";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -424,9 +425,11 @@ export default function WhiteboardConfirmation({ state, updateState, goBack, onC
           </DialogHeader>
           <div className="space-y-4">
             <div>
-              <Label htmlFor="employee-name">Dein Name</Label>
+              <Label htmlFor="forzacheck-notiz-mitarbeiter">Dein Name</Label>
               <Input
-                id="employee-name"
+                id="forzacheck-notiz-mitarbeiter"
+                name="forzacheck-notiz-mitarbeiter"
+                {...noAutofillProps}
                 value={employeeName}
                 onChange={(e) => setEmployeeName(e.target.value)}
                 placeholder="Name eingeben"

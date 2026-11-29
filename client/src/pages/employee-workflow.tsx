@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { isManagementRoute, isManagementSession } from "@/lib/management";
 import { useLocation, Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft } from "lucide-react";
@@ -20,6 +21,10 @@ import QuizStep from "@/components/employee-steps/quiz-step";
 
 export default function EmployeeWorkflow() {
   const [, navigate] = useLocation();
+  const managementWithoutLogin = isManagementRoute() && !isManagementSession();
+  useEffect(() => {
+    if (managementWithoutLogin) navigate("/betriebsleitung-login");
+  }, [managementWithoutLogin, navigate]);
   
   const [state, setState] = useState<EmployeeWorkflowState>(() => {
     // Load saved employee name from localStorage (but NOT store - always ask fresh)

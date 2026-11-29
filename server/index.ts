@@ -5,6 +5,7 @@ import { db } from "./db";
 import { categories, tasks } from "@shared/schema";
 import { eq, like, or } from "drizzle-orm";
 import { startMhdMailWorker } from "./mhd-mail-queue";
+import { MANAGEMENT_CATEGORY_NAME, MANAGEMENT_SUBCATEGORIES } from "@shared/management";
 
 const app = express();
 app.use(express.json({ limit: '50mb' }));
@@ -115,6 +116,50 @@ app.use((req, res, next) => {
     }
   } catch (e) {
     console.error('[startup] Samstagsreinigung parent migration failed (non-fatal):', e);
+  }
+
+  // Seed: Betriebsleitung parent category with the two role subcategories.
+  // Everything in this area is always without Früh-/Spätschicht (enforced on every start).
+  try {
+    let [parent] = await db.select().from(categories).where(eq(categories.name, MANAGEMENT_CATEGORY_NAME));
+    if (!parent) {
+      [parent] = await db.insert(categories).values({
+        name: MANAGEMENT_CATEGORY_NAME,
+        description: 'Betriebsleiter & stellvertretende Betriebsleitung',
+        icon: 'briefcase',
+        useShifts: false,
+        categoryType: 'simple',
+        parentId: null,
+        isSubcategoryParent: true,
+        enforceReading: false,
+      }).returning();
+      log('[startup] Betriebsleitung category created');
+    }
+    await db.update(categories)
+      .set({ isSubcategoryParent: true, useShifts: false, categoryType: 'simple', earlyShiftOnly: false })
+      .where(eq(categories.id, parent.id));
+
+    const children = await db.select().from(categories).where(eq(categories.parentId, parent.id));
+    for (const sub of MANAGEMENT_SUBCATEGORIES) {
+      if (!children.some(c => c.name === sub.name)) {
+        await db.insert(categories).values({
+          name: sub.name,
+          description: sub.description,
+          icon: sub.icon,
+          useShifts: false,
+          categoryType: 'simple',
+          parentId: parent.id,
+          isSubcategoryParent: false,
+          enforceReading: false,
+        });
+        log(`[startup] Betriebsleitung subcategory "${sub.name}" created`);
+      }
+    }
+    await db.update(categories)
+      .set({ useShifts: false, categoryType: 'simple', earlyShiftOnly: false })
+      .where(eq(categories.parentId, parent.id));
+  } catch (e) {
+    console.error('[startup] Betriebsleitung category seed failed (non-fatal):', e);
   }
 
   // Seed: create Fahrer category + tasks if missing

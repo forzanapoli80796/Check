@@ -11,6 +11,7 @@ export const translations = {
         employeeDesc: 'Checklisten ausfüllen',
         teig: 'Teig',
         teigDesc: 'Teig-Produktion anzeigen',
+        management: 'Betriebsleitung',
 
         admin: 'Admin',
         adminDesc: 'System verwalten',
@@ -216,6 +217,7 @@ export const translations = {
         employeeDesc: 'Complete checklists',
         teig: 'Dough',
         teigDesc: 'View dough production',
+        management: 'Operations Management',
 
         admin: 'Admin',
         adminDesc: 'Manage system',

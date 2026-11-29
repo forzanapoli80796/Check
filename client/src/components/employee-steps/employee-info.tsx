@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { noAutofillProps } from "@/lib/no-autofill";
+import { isManagementSession } from "@/lib/management";
 import { ArrowLeft, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,6 +26,12 @@ export default function EmployeeInfo({ state, updateState, goBack }: EmployeeInf
       return;
     }
 
+    // Betriebsleitung works without Früh-/Spätschicht → skip shift selection
+    if (isManagementSession()) {
+      updateState({ employeeName, selectedShift: null, selectedShiftPhase: null, step: 'area' });
+      return;
+    }
+
     updateState({ 
       employeeName,
       step: 'shift'
@@ -43,19 +51,21 @@ export default function EmployeeInfo({ state, updateState, goBack }: EmployeeInf
         </div>
         <div className="space-y-4">
           <div>
-            <Label htmlFor="employee-name" className="flex items-center gap-2 mb-2">
+            <Label htmlFor="forzacheck-mitarbeiter" className="flex items-center gap-2 mb-2">
               <User className="w-4 h-4" />
               {t.employee.detailsEntry.employeeName}
             </Label>
             <Input
-              id="employee-name"
+              id="forzacheck-mitarbeiter"
+              name="forzacheck-mitarbeiter"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={t.employee.detailsEntry.enterName}
               className="text-lg"
               autoFocus
-              autoComplete="off"
+              autoCapitalize="words"
+              {...noAutofillProps}
               data-testid="input-employee-name"
             />
           </div>

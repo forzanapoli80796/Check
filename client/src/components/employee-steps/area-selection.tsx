@@ -7,6 +7,8 @@ import { useQuery } from "@tanstack/react-query";
 import { EmployeeWorkflowState } from "@/lib/types";
 import type { Category } from "@shared/schema";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { MANAGEMENT_CATEGORY_NAME } from "@shared/management";
+import { isManagementSession } from "@/lib/management";
 
 interface AreaSelectionProps {
   state: EmployeeWorkflowState;
@@ -21,8 +23,11 @@ export default function AreaSelection({ state, updateState, goBack }: AreaSelect
   });
 
   // Filter: no subcategories + hide earlyShiftOnly categories for Spätschicht
+  // Betriebsleitung sees only its own category; everyone else never sees it.
+  const isManagement = isManagementSession();
   const categories = allCategories.filter(cat => {
     if (cat.parentId) return false;
+    if ((cat.name === MANAGEMENT_CATEGORY_NAME) !== isManagement) return false;
     if (cat.earlyShiftOnly && state.selectedShift === 'spätschicht') return false;
     return true;
   });
