@@ -30,3 +30,14 @@ export function cateringConflicts<T extends Appointment>(candidate: Appointment,
     ))
   ).sort((a, b) => a.time.localeCompare(b.time));
 }
+
+/** Shift a catering time belongs to: before 17:00 → Frühschicht, from 17:00 → Spätschicht. */
+export const CATERING_LATE_SHIFT_FROM = "17:00";
+export function cateringShiftFor(time: string): "frühschicht" | "spätschicht" {
+  return time < CATERING_LATE_SHIFT_FROM ? "frühschicht" : "spätschicht";
+}
+
+/** Slots of an event that the given store has to handle during the given shift. */
+export function cateringSlotsForShift(event: Appointment, store: string, shift: "frühschicht" | "spätschicht") {
+  return cateringSlots(event).filter(slot => slot.store === store && cateringShiftFor(slot.time) === shift);
+}

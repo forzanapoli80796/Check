@@ -10,6 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { Category } from "@shared/schema";
 import type { EmployeeWorkflowState } from "@/lib/types";
 import * as Icons from "lucide-react";
+import { TerminalCateringDetails, TerminalCateringTile, isTerminalArea, useTerminalCatering } from "./terminal-catering";
 
 interface SubcategorySelectionProps {
   state: EmployeeWorkflowState;
@@ -22,6 +23,8 @@ const MENGENFORMULAR_NAMES = ['Mengenformular Frühschicht', 'Mengenformular Sp�
 export default function SubcategorySelection({ state, updateState, goBack }: SubcategorySelectionProps) {
   const { t } = useLanguage();
   const [pendingSubcategory, setPendingSubcategory] = useState<Category | null>(null);
+  const [showCatering, setShowCatering] = useState(false);
+  const cateringEvents = useTerminalCatering(state, isTerminalArea(state));
 
   const { data: subcategories = [], isLoading } = useQuery<Category[]>({
     queryKey: [`/api/categories/${state.selectedArea}/subcategories`],
@@ -232,6 +235,10 @@ export default function SubcategorySelection({ state, updateState, goBack }: Sub
     return restrictedDay === undefined || restrictedDay === todayJS;
   });
 
+  if (showCatering && cateringEvents.length > 0) {
+    return <TerminalCateringDetails events={cateringEvents} state={state} onBack={() => setShowCatering(false)} />;
+  }
+
   if (pendingSubcategory) {
     return (
       <div className="space-y-4">
@@ -272,6 +279,7 @@ export default function SubcategorySelection({ state, updateState, goBack }: Sub
           <h2 className="text-xl font-medium">{t.employee.subcategorySelection?.title || 'Kategorie auswählen'}</h2>
         </div>
         <div className="grid grid-cols-1 gap-3">
+          <TerminalCateringTile events={cateringEvents} onOpen={() => setShowCatering(true)} />
           {visibleSubcategories.map((subcategory) => {
             const sonderliste = isSonderliste(subcategory);
             return (

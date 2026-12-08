@@ -13,6 +13,7 @@ import { format } from "date-fns";
 import { de } from "date-fns/locale";
 import type { StoreWhiteboard, InsertStoreWhiteboard } from "@shared/schema";
 import type { EmployeeWorkflowState } from "@/lib/types";
+import { TerminalCateringNotice, isTerminalArea, useTerminalCatering } from "./terminal-catering";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -255,6 +256,9 @@ export default function WhiteboardConfirmation({ state, updateState, goBack, onC
     }
   };
 
+  // Catering notice is only shown when today's store + shift actually has a catering
+  const cateringEvents = useTerminalCatering(state, isTerminalArea(state));
+
   const startEditNote = (note: StoreWhiteboard) => {
     setEditingNote(note);
     setMessage(note.message);
@@ -280,6 +284,8 @@ export default function WhiteboardConfirmation({ state, updateState, goBack, onC
 
   return (
     <div className="w-full max-w-2xl mx-auto space-y-4">
+      <TerminalCateringNotice events={cateringEvents} state={state} />
+
       {/* Add Note Button */}
       <Button
         onClick={() => setShowAddNote(true)}

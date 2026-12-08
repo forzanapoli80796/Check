@@ -3,6 +3,9 @@ import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
 import { asc, eq } from "drizzle-orm";
 import { db } from "./db";
 import { cateringEvents, cateringEventInputSchema } from "@shared/schema";
+import { cateringSlotsForShift } from "@shared/catering-conflicts";
+import { berlinToday, registerCateringPrintRoutes, registerCateringPrinterAdminRoute } from "./catering-print-routes";
+
 
 const COOKIE = "catering_admin";
 function signature(payload: string) {
@@ -33,7 +36,45 @@ export function requireCateringAdmin(req: Request, res: Response, next: NextFunc
 }
 
 export function registerCateringRoutes(app: Express) {
+  // Terminal staff: only today's caterings for their store + shift, only the fields needed to prepare them
+  // (no e-mail, billing or invoice data). Separate path so the admin-only guard below stays untouched.
+  app.get("/api/terminal/catering-today", async (req, res) => {
+    const store = String(req.query.store || "");
+    const shift = String(req.query.shift || "");
+    if (!["JP23", "KP5", "TS17"].includes(store) || !["frühschicht", "spätschicht"].includes(shift)) {
+      return res.status(400).json({ message: "Store und Schicht erforderlich." });
+    }
+    try {
+      res.setHeader("Cache-Control", "no-store");
+      const today = berlinToday();
+      const rows = await db.select().from(cateringEvents).where(eq(cateringEvents.date, today)).orderBy(asc(cateringEvents.time));
+      const result = rows
+        .map(row => ({ row, slots: cateringSlotsForShift(row, store, shift as "frühschicht" | "spätschicht") }))
+        .filter(({ slots }) => slots.length > 0)
+        .map(({ row, slots }) => ({
+          id: row.id,
+          date: row.date,
+          time: row.time,
+          store: row.store,
+          fulfillmentType: row.fulfillmentType,
+          address: row.address,
+          deliveries: row.deliveries,
+          order: row.order,
+          notes: row.notes,
+          contactName: row.contactName,
+          contactPhone: row.contactPhone,
+          slotTimes: slots.map(slot => slot.time).sort(),
+        }));
+      res.json({ date: today, events: result });
+    } catch {
+      res.status(503).json({ message: "Catering-Infos konnten nicht geladen werden." });
+    }
+  });
+
+  registerCateringPrintRoutes(app);
+
   app.use("/api/catering-events", requireCateringAdmin);
+  registerCateringPrinterAdminRoute(app);
   app.get("/api/catering-events", async (_req, res) => {
     try {
       res.setHeader("Cache-Control", "no-store");

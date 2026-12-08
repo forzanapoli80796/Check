@@ -16,6 +16,7 @@ import "./catering-calendar.css";
 import { CateringDeliveriesForm } from "./catering-deliveries-form";
 import { cateringConflicts, cateringStores, cateringSlots } from "@shared/catering-conflicts";
 import { apiRequest } from "@/lib/queryClient";
+import { CateringPrinters } from "./catering-printers";
 
 const longDate = (key: string) => parseLocalDate(key).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 const monthLabel = (date: Date) => date.toLocaleDateString("de-DE", { month: "long", year: "numeric" });
@@ -149,6 +150,8 @@ export default function CateringCalendar() {
       </div>
       <p className="text-xs text-[#607673]" aria-live="polite">{events.isSuccess ? `${monthCount} ${monthCount === 1 ? "Termin" : "Termine"} im Monat` : "Catering-Planung"}</p>
     </div>
+
+    <CateringPrinters />
 
     {events.isError && <ApiError error={events.error} retry={() => { void events.refetch(); }} />}
     {events.isLoading ? <div className="catering-panel p-5" role="status" aria-label="Catering-Termine werden geladen">

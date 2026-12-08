@@ -323,3 +323,23 @@ export const cateringEventInputSchema = z.object({
   }
 });
 export type CateringEvent = typeof cateringEvents.$inferSelect;
+
+/** Receipt printers (Star CloudPRNT) – one per store, registered by its first poll. */
+export const cateringPrinters = pgTable("catering_printers", {
+  store: text("store").primaryKey(),
+  mac: text("mac").notNull().default(""),
+  lastSeenAt: timestamp("last_seen_at").notNull().defaultNow(),
+});
+
+/** Catering print jobs waiting for / handed to a store's receipt printer. */
+export const cateringPrintJobs = pgTable("catering_print_jobs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  store: text("store").notNull(),
+  eventId: varchar("event_id").notNull(),
+  shift: text("shift").notNull(),
+  status: text("status").$type<"pending" | "printing" | "done" | "failed" | "expired">().notNull().default("pending"),
+  message: text("message").notNull().default(""),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  fetchedAt: timestamp("fetched_at"),
+  finishedAt: timestamp("finished_at"),
+});
