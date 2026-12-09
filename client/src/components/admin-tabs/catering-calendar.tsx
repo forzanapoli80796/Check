@@ -176,7 +176,7 @@ export default function CateringCalendar() {
           const entries = byDate.get(key) ?? [];
           return <button type="button" key={key} className="catering-day" aria-pressed={selectedDate === key}
             data-outside={day.getMonth() !== month.getMonth()} aria-current={key === today ? "date" : undefined}
-            aria-label={`${longDate(key)}, ${events.isError ? "Termine nicht verfügbar" : `${entries.length} ${entries.length === 1 ? "Termin" : "Termine"}. ${entries.map(entry => `${entry.time} Uhr ${cateringStores(entry).join(", ")}: ${entry.invoiced ? "Rechnung gestellt" : "Rechnung noch nicht gestellt"}`).join(". ")}`}`}
+            aria-label={`${longDate(key)}, ${events.isError ? "Termine nicht verfügbar" : `${entries.length} ${entries.length === 1 ? "Termin" : "Termine"}. ${entries.map(entry => `${entry.time} Uhr ${cateringStores(entry).join(", ")}: ${entry.invoiced ? `Rechnung gestellt${entry.invoiceNumber ? `, Rechnungsnummer ${entry.invoiceNumber}` : ""}` : "Rechnung noch nicht gestellt"}`).join(". ")}`}`}
             disabled={busy || !events.isSuccess}
             onClick={() => {
               selectDay(key);
@@ -192,6 +192,8 @@ export default function CateringCalendar() {
                   {entry.invoiced ? <FileCheck2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : <FileClock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
                   <span className="sr-only sm:not-sr-only">{entry.invoiced ? "Rechnung gestellt" : "Noch nicht gestellt"}</span>
                 </span>
+                {entry.invoiced && entry.invoiceNumber && <span title={`Rechnungsnummer ${entry.invoiceNumber}`} data-testid={`calendar-invoice-number-${entry.id}`}
+                  className="mt-0.5 block truncate rounded bg-green-50 px-0.5 py-0.5 text-left text-[10px] font-semibold text-green-900">Nr. {entry.invoiceNumber}</span>}
               </span>)}
             </span>
           </button>;
@@ -221,7 +223,7 @@ export default function CateringCalendar() {
           <div className="flex flex-wrap items-center gap-3"><span className="font-mono text-xl font-semibold tracking-tight">{event.time}<span className="ml-1 text-xs font-normal text-[#607673]">Uhr</span></span>
             {cateringStores(event).map(store => <span key={store} className="catering-store" data-store={store}>{store}</span>)}
             <span className="catering-fulfillment" data-type={event.fulfillmentType}>{fulfillmentLabel(event.fulfillmentType)}</span>
-            <span className={`inline-flex items-center gap-1 text-xs ${event.invoiced ? "text-[#216a5d]" : "text-[#805925]"}`}>{event.invoiced && <Check className="h-3 w-3" />}{event.invoiced ? "In Rechnung gestellt" : "Noch nicht in Rechnung gestellt"}</span>
+            <span className={`inline-flex items-center gap-1 text-xs ${event.invoiced ? "text-[#216a5d]" : "text-[#805925]"}`}>{event.invoiced && <Check className="h-3 w-3" />}{event.invoiced ? `In Rechnung gestellt${event.invoiceNumber ? ` · Nr. ${event.invoiceNumber}` : ""}` : "Noch nicht in Rechnung gestellt"}</span>
           </div>
           <div className="flex gap-1">
             <Button variant="ghost" size="sm" className="gap-1.5" aria-label={`Termin ${event.time} Uhr ${event.store} bearbeiten`} onClick={() => openEditor(event)} disabled={busy}><Pencil className="h-3.5 w-3.5" />Bearbeiten</Button>
