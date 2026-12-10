@@ -294,6 +294,8 @@ export const cateringEvents = pgTable("catering_events", {
   paid: boolean("paid").notNull().default(false),
   invoiced: boolean("invoiced").notNull().default(false),
   invoiceNumber: text("invoice_number").notNull().default(""),
+  /** Request came in via the landing page → 10 % discount. */
+  fromLandingPage: boolean("from_landing_page").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
@@ -317,6 +319,7 @@ export const cateringEventInputSchema = z.object({
   paid: z.boolean().default(false),
   invoiced: z.boolean(),
   invoiceNumber: z.string().trim().max(100).default(""),
+  fromLandingPage: z.boolean().default(false),
 }).strict().superRefine((value, ctx) => {
   if (value.fulfillmentType === "delivery" && !value.address) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["address"], message: "Bitte eine Lieferadresse eingeben." });

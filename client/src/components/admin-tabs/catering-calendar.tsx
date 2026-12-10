@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { Link } from "wouter";
-import { CalendarDays, ChevronLeft, ChevronRight, Plus, Pencil, Trash2, MapPin, Phone, User, Check, AlertCircle, FileCheck2, FileClock } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Plus, Pencil, Trash2, MapPin, Phone, User, Check, AlertCircle, FileCheck2, FileClock, BadgeEuro } from "lucide-react";
 import { cateringEventInputSchema, type CateringEvent } from "@shared/schema";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,7 +22,7 @@ const longDate = (key: string) => parseLocalDate(key).toLocaleDateString("de-DE"
 const monthLabel = (date: Date) => date.toLocaleDateString("de-DE", { month: "long", year: "numeric" });
 const fulfillmentLabel = (type: string) => type === "pickup" ? "ABHOLUNG" : "LIEFERUNG";
 const blankForm = (date: string): CateringInput => ({
-  date, time: "", store: "JP23", fulfillmentType: "delivery", address: "", order: "", notes: "", contactName: "", contactPhone: "", invoiced: false, invoiceNumber: "", email: "", billingAddress: "", paid: false, deliveries: [],
+  date, time: "", store: "JP23", fulfillmentType: "delivery", address: "", order: "", notes: "", contactName: "", contactPhone: "", invoiced: false, invoiceNumber: "", email: "", billingAddress: "", paid: false, deliveries: [], fromLandingPage: false,
 });
 
 function ApiError({ error, retry }: { error: unknown; retry?: () => void }) {
@@ -80,7 +80,7 @@ export default function CateringCalendar() {
       contactPhone: event.contactPhone, invoiced: event.invoiced,
       invoiceNumber: event.invoiceNumber || "",
       email: event.email || "", billingAddress: event.billingAddress || "", paid: event.paid ?? false,
-      deliveries: event.deliveries ?? [],
+      deliveries: event.deliveries ?? [], fromLandingPage: event.fromLandingPage ?? false,
     } : { ...blankForm(date), store: storeFilter === "all" ? "JP23" : storeFilter as CateringInput["store"] });
     setEditorOpen(true);
   }
@@ -176,7 +176,7 @@ export default function CateringCalendar() {
           const entries = byDate.get(key) ?? [];
           return <button type="button" key={key} className="catering-day" aria-pressed={selectedDate === key}
             data-outside={day.getMonth() !== month.getMonth()} aria-current={key === today ? "date" : undefined}
-            aria-label={`${longDate(key)}, ${events.isError ? "Termine nicht verfügbar" : `${entries.length} ${entries.length === 1 ? "Termin" : "Termine"}. ${entries.map(entry => `${entry.time} Uhr ${cateringStores(entry).join(", ")}: ${entry.invoiced ? `Rechnung gestellt${entry.invoiceNumber ? `, Rechnungsnummer ${entry.invoiceNumber}` : ""}` : "Rechnung noch nicht gestellt"}`).join(". ")}`}`}
+            aria-label={`${longDate(key)}, ${events.isError ? "Termine nicht verfügbar" : `${entries.length} ${entries.length === 1 ? "Termin" : "Termine"}. ${entries.map(entry => `${entry.time} Uhr ${cateringStores(entry).join(", ")}${entry.fromLandingPage ? ", über Landing Page, 10 % Rabatt" : ""}: ${entry.invoiced ? `Rechnung gestellt${entry.invoiceNumber ? `, Rechnungsnummer ${entry.invoiceNumber}` : ""}` : "Rechnung noch nicht gestellt"}${entry.paid ? ", Rechnung bezahlt" : ""}`).join(". ")}`}`}
             disabled={busy || !events.isSuccess}
             onClick={() => {
               selectDay(key);
@@ -187,11 +187,17 @@ export default function CateringCalendar() {
               {entries.map(entry => <span key={entry.id} className="block">
                 <span data-store={entry.store} className="catering-store block w-full !px-0.5 !py-0.5 text-left !text-[10px]">{entry.time} {cateringStores(entry).join(" / ")}</span>
                 <span className="catering-fulfillment catering-fulfillment-compact" data-type={entry.fulfillmentType}>{fulfillmentLabel(entry.fulfillmentType)}</span>
+                {entry.fromLandingPage && <span title="Anfrage über Landing Page – 10 % Rabatt" data-testid={`calendar-lp-${entry.id}`}
+                  className="mt-0.5 block rounded bg-fuchsia-600 px-0.5 py-0.5 text-center text-[10px] font-bold text-white sm:text-left">-10%</span>}
                 <span title={entry.invoiced ? "Rechnung gestellt" : "Rechnung noch nicht gestellt"}
                   className={`mt-0.5 flex items-center justify-center gap-1 rounded px-0.5 py-1 text-[10px] font-semibold sm:justify-start ${entry.invoiced ? "bg-green-100 text-green-900" : "bg-amber-100 text-amber-900"}`}>
                   {entry.invoiced ? <FileCheck2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : <FileClock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
                   <span className="sr-only sm:not-sr-only">{entry.invoiced ? "Rechnung gestellt" : "Noch nicht gestellt"}</span>
                 </span>
+                {entry.paid && <span title="Rechnung bezahlt" data-testid={`calendar-paid-${entry.id}`}
+                  className="mt-0.5 flex items-center justify-center gap-1 rounded bg-blue-100 px-0.5 py-1 text-[10px] font-semibold text-blue-900 sm:justify-start">
+                  <BadgeEuro className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span className="sr-only sm:not-sr-only">Bezahlt</span>
+                </span>}
                 {entry.invoiced && entry.invoiceNumber && <span title={`Rechnungsnummer ${entry.invoiceNumber}`} data-testid={`calendar-invoice-number-${entry.id}`}
                   className="mt-0.5 block truncate rounded bg-green-50 px-0.5 py-0.5 text-left text-[10px] font-semibold text-green-900">Nr. {entry.invoiceNumber}</span>}
               </span>)}
@@ -202,6 +208,8 @@ export default function CateringCalendar() {
       <div className="flex flex-wrap gap-3 border-t border-[#dbe6e2] bg-[#f2f7f4] px-4 py-3">
         <span className="inline-flex items-center gap-1 text-xs text-green-900"><FileCheck2 className="h-4 w-4" aria-hidden="true" />Rechnung gestellt</span>
         <span className="inline-flex items-center gap-1 text-xs text-amber-900"><FileClock className="h-4 w-4" aria-hidden="true" />Rechnung noch nicht gestellt</span>
+        <span className="inline-flex items-center gap-1 text-xs text-blue-900"><BadgeEuro className="h-4 w-4" aria-hidden="true" />Rechnung bezahlt</span>
+        <span className="inline-flex items-center gap-1 text-xs"><span className="rounded bg-fuchsia-600 px-1 text-[10px] font-bold text-white">-10%</span>Über Landing Page, 10 % Rabatt</span>
         {STORES.map(store => <span key={store} className="catering-store" data-store={store}>{store}</span>)}
         <span className="self-center text-xs text-[#607673]">Leeren Tag anklicken, um einen Termin einzutragen. Bei belegten Tagen weitere Termine über „+ Neuer Termin“ anlegen.</span>
       </div>
@@ -223,6 +231,7 @@ export default function CateringCalendar() {
           <div className="flex flex-wrap items-center gap-3"><span className="font-mono text-xl font-semibold tracking-tight">{event.time}<span className="ml-1 text-xs font-normal text-[#607673]">Uhr</span></span>
             {cateringStores(event).map(store => <span key={store} className="catering-store" data-store={store}>{store}</span>)}
             <span className="catering-fulfillment" data-type={event.fulfillmentType}>{fulfillmentLabel(event.fulfillmentType)}</span>
+            {event.fromLandingPage && <span className="rounded-full bg-fuchsia-600 px-2.5 py-0.5 text-xs font-bold text-white" data-testid={`badge-lp-${event.id}`}>Landing Page · 10 % Rabatt</span>}
             <span className={`inline-flex items-center gap-1 text-xs ${event.invoiced ? "text-[#216a5d]" : "text-[#805925]"}`}>{event.invoiced && <Check className="h-3 w-3" />}{event.invoiced ? `In Rechnung gestellt${event.invoiceNumber ? ` · Nr. ${event.invoiceNumber}` : ""}` : "Noch nicht in Rechnung gestellt"}</span>
           </div>
           <div className="flex gap-1">
@@ -259,6 +268,14 @@ export default function CateringCalendar() {
         <form onSubmit={submit} className="space-y-4">
           <fieldset disabled={busy} className="space-y-4">
             <legend className="sr-only">Termindaten</legend>
+            <div className={`space-y-1.5 rounded-lg border-2 p-3 ${form.fromLandingPage ? "border-fuchsia-600 bg-fuchsia-50" : "border-[#dbe6e2]"}`}>
+              <Label htmlFor="catering-source" className="font-semibold">Anfrage über Landing Page (LP)?</Label>
+              <select id="catering-source" required className="flex min-h-11 w-full rounded-md border border-input bg-white px-3 text-sm font-semibold" value={form.fromLandingPage ? "yes" : "no"} onChange={event => update("fromLandingPage", event.target.value === "yes")}>
+                <option value="no">Nein – kein Rabatt</option>
+                <option value="yes">Ja – 10 % Rabatt</option>
+              </select>
+              {form.fromLandingPage && <p className="text-sm font-bold text-fuchsia-700">Dieser Auftrag bekommt 10% Rabatt (Mittagskracher ausgeschlossen)</p>}
+            </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="space-y-1.5"><Label htmlFor="catering-date">Datum</Label><Input id="catering-date" type="date" min="1900-01-01" max="9999-12-31" required value={form.date} onChange={event => update("date", event.target.value)} /></div>
               <div className="space-y-1.5"><Label htmlFor="catering-time">Uhrzeit</Label><Input id="catering-time" type="time" required value={form.time} onChange={event => update("time", event.target.value)} /></div>
@@ -292,6 +309,9 @@ export default function CateringCalendar() {
           </fieldset>
           <fieldset disabled={busy} className="space-y-4 rounded-lg border border-[#dbe6e2] bg-[#f2f7f4] p-4">
             <legend className="px-2 font-semibold">RECHNUNG</legend>
+            {form.fromLandingPage && <p className="rounded-md bg-fuchsia-600 px-3 py-2 text-sm font-bold text-white" data-testid="invoice-lp-discount">
+              Landing Page – bei der Rechnung 10% Rabatt abziehen (Mittagskracher ausgeschlossen).
+            </p>}
             <div className="space-y-1.5">
               <Label htmlFor="catering-invoiced">Rechnung bereits gestellt</Label>
               <select id="catering-invoiced" className="flex min-h-11 w-full rounded-md border border-input px-3 text-sm" value={form.invoiced ? "yes" : "no"} onChange={event => update("invoiced", event.target.value === "yes")}>
