@@ -11,6 +11,7 @@ export interface EmployeeWorkflowState {
   selectedAreaType?: 'shifts' | 'simple' | 'inventory' | 'whiteboard'; // The category type (Option 1: shifts, Option 2: simple, Option 3: inventory, Option 4: whiteboard)
   selectedAreaHasSubcategories?: boolean; // Whether the selected area has subcategories
   selectedParentArea?: string | null; // The parent area ID (Küche/Terminal) before subcategory overwrites selectedArea
+  selectedParentAreaName?: string | null; // Name of that parent area (needed e.g. for the Terminal catering tile)
   employeeName: string;
   selectedShift: 'frühschicht' | 'spätschicht' | null;
   selectedShiftPhase: 'schichtanfang' | 'schichtende' | null;

@@ -19,6 +19,24 @@ import WhiteboardConfirmation from "@/components/employee-steps/whiteboard-confi
 import QuizStep from "@/components/employee-steps/quiz-step";
 
 
+/** History after jumping back to `step`: drop everything after its last occurrence (no duplicate entries). */
+function backTo(history: EmployeeWorkflowState['navigationHistory'], step: EmployeeWorkflowState['step']) {
+  const list: NonNullable<EmployeeWorkflowState['navigationHistory']> = (history || []).filter(s => s !== 'tasks' && s !== 'shift-phase');
+  const index = list.lastIndexOf(step);
+  return index >= 0 ? list.slice(0, index + 1) : [...list, step];
+}
+
+/** State fields to go back from a subcategory to its parent area's category list. */
+function parentAreaRestore(prev: EmployeeWorkflowState): Partial<EmployeeWorkflowState> {
+  if (!prev.selectedParentArea) return {};
+  return {
+    selectedArea: prev.selectedParentArea,
+    selectedAreaName: prev.selectedParentAreaName ?? prev.selectedAreaName,
+    selectedParentArea: null,
+    selectedParentAreaName: null,
+  };
+}
+
 export default function EmployeeWorkflow() {
   const [, navigate] = useLocation();
   const managementWithoutLogin = isManagementRoute() && !isManagementSession();
@@ -83,6 +101,9 @@ export default function EmployeeWorkflow() {
     
     setState(prev => ({
       ...prev,
+      // Back to the category list: restore the parent area (Terminal/Küche), otherwise the
+      // list would load the children of the chosen subcategory and stay empty.
+      ...(previousStep === 'subcategory' ? parentAreaRestore(prev) : {}),
       step: previousStep,
       navigationHistory: newHistory,
     }));
@@ -147,15 +168,15 @@ export default function EmployeeWorkflow() {
             // Restore parent area so subcategory-selection can fetch the right subcategories
             setState(prev => ({
               ...prev,
-              selectedArea: prev.selectedParentArea ?? prev.selectedArea,
+              ...parentAreaRestore(prev),
               step: 'subcategory',
-              navigationHistory: [...(prev.navigationHistory || []).filter(s => s !== 'tasks' && s !== 'shift-phase'), 'subcategory']
+              navigationHistory: backTo(prev.navigationHistory, 'subcategory')
             }));
           } else {
             setState(prev => ({
               ...prev,
               step: 'area',
-              navigationHistory: [...(prev.navigationHistory || []).filter(s => s !== 'tasks' && s !== 'shift-phase'), 'area']
+              navigationHistory: backTo(prev.navigationHistory, 'area')
             }));
           }
         }} />;

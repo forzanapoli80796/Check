@@ -21,8 +21,20 @@ import { CateringPrinters } from "./catering-printers";
 const longDate = (key: string) => parseLocalDate(key).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 const monthLabel = (date: Date) => date.toLocaleDateString("de-DE", { month: "long", year: "numeric" });
 const fulfillmentLabel = (type: string) => type === "pickup" ? "ABHOLUNG" : "LIEFERUNG";
+/** 24550 → "245,50 €" */
+export const formatEuro = (cents: number) => (cents / 100).toLocaleString("de-DE", { style: "currency", currency: "EUR" });
+/** "245,50" / "245.50" / "1.245,5" / "" → cents, null for empty, undefined for invalid. */
+function parseEuroInput(text: string): number | null | undefined {
+  const cleaned = text.replace(/€|\s/g, "");
+  if (!cleaned) return null;
+  // German format: dots are thousands separators, comma is the decimal separator.
+  const normalized = cleaned.includes(",") ? cleaned.replace(/\./g, "").replace(",", ".") : cleaned;
+  if (!/^\d+(\.\d{1,2})?$/.test(normalized)) return undefined;
+  return Math.round(parseFloat(normalized) * 100);
+}
+const amountText = (cents: number | null | undefined) => cents == null ? "" : (cents / 100).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const blankForm = (date: string): CateringInput => ({
-  date, time: "", store: "JP23", fulfillmentType: "delivery", address: "", order: "", notes: "", contactName: "", contactPhone: "", invoiced: false, invoiceNumber: "", email: "", billingAddress: "", paid: false, deliveries: [], fromLandingPage: false,
+  date, time: "", store: "JP23", fulfillmentType: "delivery", address: "", order: "", notes: "", contactName: "", contactPhone: "", invoiced: false, invoiceNumber: "", invoiceAmountCents: null, email: "", billingAddress: "", paid: false, deliveries: [], fromLandingPage: false,
 });
 
 function ApiError({ error, retry }: { error: unknown; retry?: () => void }) {
@@ -45,6 +57,7 @@ export default function CateringCalendar() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingId, setEditingId] = useState<string>();
   const [form, setForm] = useState<CateringInput>(() => blankForm(today));
+  const [amountInput, setAmountInput] = useState("");
   const [formError, setFormError] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<CateringEvent | null>(null);
   const [checkingConflicts, setCheckingConflicts] = useState(false);
@@ -78,10 +91,11 @@ export default function CateringCalendar() {
       fulfillmentType: event.fulfillmentType ?? "delivery",
       order: event.order, notes: event.notes, contactName: event.contactName,
       contactPhone: event.contactPhone, invoiced: event.invoiced,
-      invoiceNumber: event.invoiceNumber || "",
+      invoiceNumber: event.invoiceNumber || "", invoiceAmountCents: event.invoiceAmountCents ?? null,
       email: event.email || "", billingAddress: event.billingAddress || "", paid: event.paid ?? false,
       deliveries: event.deliveries ?? [], fromLandingPage: event.fromLandingPage ?? false,
     } : { ...blankForm(date), store: storeFilter === "all" ? "JP23" : storeFilter as CateringInput["store"] });
+    setAmountInput(amountText(event?.invoiceAmountCents));
     setEditorOpen(true);
   }
   function update<K extends keyof CateringInput>(key: K, value: CateringInput[K]) {
@@ -92,8 +106,21 @@ export default function CateringCalendar() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    const invoiceAmountCents = form.invoiced ? parseEuroInput(amountInput) : null;
+    if (invoiceAmountCents === undefined) {
+      setFormError("Bitte den Rechnungsbetrag als Zahl eingeben, z. B. 245,50.");
+      return;
+    }
+    if (form.invoiced && !form.invoiceNumber.trim()) {
+      setFormError("Bitte die Rechnungsnummer eingeben.");
+      return;
+    }
+    if (form.invoiced && invoiceAmountCents === null) {
+      setFormError("Bitte den Rechnungsbetrag eingeben, z. B. 245,50.");
+      return;
+    }
     const parsed = cateringEventInputSchema.safeParse({
-      ...form, address: form.address.trim(), order: form.order.trim(), contactName: form.contactName.trim(),
+      ...form, invoiceAmountCents, address: form.address.trim(), order: form.order.trim(), contactName: form.contactName.trim(),
       deliveries: form.deliveries.map(delivery => ({ ...delivery, store: delivery.store || form.store })),
       contactPhone: form.contactPhone.trim(), notes: form.notes.trim(),
     });
@@ -176,7 +203,7 @@ export default function CateringCalendar() {
           const entries = byDate.get(key) ?? [];
           return <button type="button" key={key} className="catering-day" aria-pressed={selectedDate === key}
             data-outside={day.getMonth() !== month.getMonth()} aria-current={key === today ? "date" : undefined}
-            aria-label={`${longDate(key)}, ${events.isError ? "Termine nicht verfügbar" : `${entries.length} ${entries.length === 1 ? "Termin" : "Termine"}. ${entries.map(entry => `${entry.time} Uhr ${cateringStores(entry).join(", ")}${entry.fromLandingPage ? ", über Landing Page, 10 % Rabatt" : ""}: ${entry.invoiced ? `Rechnung gestellt${entry.invoiceNumber ? `, Rechnungsnummer ${entry.invoiceNumber}` : ""}` : "Rechnung noch nicht gestellt"}${entry.paid ? ", Rechnung bezahlt" : ""}`).join(". ")}`}`}
+            aria-label={`${longDate(key)}, ${events.isError ? "Termine nicht verfügbar" : `${entries.length} ${entries.length === 1 ? "Termin" : "Termine"}. ${entries.map(entry => `${entry.time} Uhr ${cateringStores(entry).join(", ")}${entry.fromLandingPage ? ", über Landingpage, 10 % Rabatt" : ""}: ${entry.invoiced ? `Rechnung gestellt${entry.invoiceNumber ? `, Rechnungsnummer ${entry.invoiceNumber}` : ""}${entry.invoiceAmountCents != null ? `, Betrag ${formatEuro(entry.invoiceAmountCents)}` : ""}` : "Rechnung noch nicht gestellt"}${entry.paid ? ", Rechnung bezahlt" : ""}`).join(". ")}`}`}
             disabled={busy || !events.isSuccess}
             onClick={() => {
               selectDay(key);
@@ -184,10 +211,11 @@ export default function CateringCalendar() {
             }}>
             <span className="catering-day-number" data-today={key === today}>{day.getDate()}</span>
             <span className="mt-1 block space-y-1">
-              {entries.map(entry => <span key={entry.id} className="block">
+              {entries.map((entry, index) => <span key={entry.id} className="block">
+                {index > 0 && <span aria-hidden="true" data-testid={`calendar-divider-${entry.id}`} className="mb-1.5 mt-0.5 block h-1 rounded-full bg-gray-800" />}
                 <span data-store={entry.store} className="catering-store block w-full !px-0.5 !py-0.5 text-left !text-[10px]">{entry.time} {cateringStores(entry).join(" / ")}</span>
                 <span className="catering-fulfillment catering-fulfillment-compact" data-type={entry.fulfillmentType}>{fulfillmentLabel(entry.fulfillmentType)}</span>
-                {entry.fromLandingPage && <span title="Anfrage über Landing Page – 10 % Rabatt" data-testid={`calendar-lp-${entry.id}`}
+                {entry.fromLandingPage && <span title="Anfrage über Landingpage – 10 % Rabatt" data-testid={`calendar-lp-${entry.id}`}
                   className="mt-0.5 block rounded bg-fuchsia-600 px-0.5 py-0.5 text-center text-[10px] font-bold text-white sm:text-left">-10%</span>}
                 <span title={entry.invoiced ? "Rechnung gestellt" : "Rechnung noch nicht gestellt"}
                   className={`mt-0.5 flex items-center justify-center gap-1 rounded px-0.5 py-1 text-[10px] font-semibold sm:justify-start ${entry.invoiced ? "bg-green-100 text-green-900" : "bg-amber-100 text-amber-900"}`}>
@@ -200,6 +228,8 @@ export default function CateringCalendar() {
                 </span>}
                 {entry.invoiced && entry.invoiceNumber && <span title={`Rechnungsnummer ${entry.invoiceNumber}`} data-testid={`calendar-invoice-number-${entry.id}`}
                   className="mt-0.5 block truncate rounded bg-green-50 px-0.5 py-0.5 text-left text-[10px] font-semibold text-green-900">Nr. {entry.invoiceNumber}</span>}
+                {entry.invoiced && entry.invoiceAmountCents != null && <span title={`Rechnungsbetrag ${formatEuro(entry.invoiceAmountCents)}`} data-testid={`calendar-invoice-amount-${entry.id}`}
+                  className="mt-0.5 block truncate rounded bg-green-50 px-0.5 py-0.5 text-left text-[10px] font-semibold text-green-900">{formatEuro(entry.invoiceAmountCents)}</span>}
               </span>)}
             </span>
           </button>;
@@ -209,7 +239,7 @@ export default function CateringCalendar() {
         <span className="inline-flex items-center gap-1 text-xs text-green-900"><FileCheck2 className="h-4 w-4" aria-hidden="true" />Rechnung gestellt</span>
         <span className="inline-flex items-center gap-1 text-xs text-amber-900"><FileClock className="h-4 w-4" aria-hidden="true" />Rechnung noch nicht gestellt</span>
         <span className="inline-flex items-center gap-1 text-xs text-blue-900"><BadgeEuro className="h-4 w-4" aria-hidden="true" />Rechnung bezahlt</span>
-        <span className="inline-flex items-center gap-1 text-xs"><span className="rounded bg-fuchsia-600 px-1 text-[10px] font-bold text-white">-10%</span>Über Landing Page, 10 % Rabatt</span>
+        <span className="inline-flex items-center gap-1 text-xs"><span className="rounded bg-fuchsia-600 px-1 text-[10px] font-bold text-white">-10%</span>Über Landingpage, 10 % Rabatt</span>
         {STORES.map(store => <span key={store} className="catering-store" data-store={store}>{store}</span>)}
         <span className="self-center text-xs text-[#607673]">Leeren Tag anklicken, um einen Termin einzutragen. Bei belegten Tagen weitere Termine über „+ Neuer Termin“ anlegen.</span>
       </div>
@@ -231,8 +261,8 @@ export default function CateringCalendar() {
           <div className="flex flex-wrap items-center gap-3"><span className="font-mono text-xl font-semibold tracking-tight">{event.time}<span className="ml-1 text-xs font-normal text-[#607673]">Uhr</span></span>
             {cateringStores(event).map(store => <span key={store} className="catering-store" data-store={store}>{store}</span>)}
             <span className="catering-fulfillment" data-type={event.fulfillmentType}>{fulfillmentLabel(event.fulfillmentType)}</span>
-            {event.fromLandingPage && <span className="rounded-full bg-fuchsia-600 px-2.5 py-0.5 text-xs font-bold text-white" data-testid={`badge-lp-${event.id}`}>Landing Page · 10 % Rabatt</span>}
-            <span className={`inline-flex items-center gap-1 text-xs ${event.invoiced ? "text-[#216a5d]" : "text-[#805925]"}`}>{event.invoiced && <Check className="h-3 w-3" />}{event.invoiced ? `In Rechnung gestellt${event.invoiceNumber ? ` · Nr. ${event.invoiceNumber}` : ""}` : "Noch nicht in Rechnung gestellt"}</span>
+            {event.fromLandingPage && <span className="rounded-full bg-fuchsia-600 px-2.5 py-0.5 text-xs font-bold text-white" data-testid={`badge-lp-${event.id}`}>Landingpage · 10 % Rabatt</span>}
+            <span className={`inline-flex items-center gap-1 text-xs ${event.invoiced ? "text-[#216a5d]" : "text-[#805925]"}`}>{event.invoiced && <Check className="h-3 w-3" />}{event.invoiced ? `In Rechnung gestellt${event.invoiceNumber ? ` · Nr. ${event.invoiceNumber}` : ""}${event.invoiceAmountCents != null ? ` · ${formatEuro(event.invoiceAmountCents)}` : ""}` : "Noch nicht in Rechnung gestellt"}</span>
           </div>
           <div className="flex gap-1">
             <Button variant="ghost" size="sm" className="gap-1.5" aria-label={`Termin ${event.time} Uhr ${event.store} bearbeiten`} onClick={() => openEditor(event)} disabled={busy}><Pencil className="h-3.5 w-3.5" />Bearbeiten</Button>
@@ -245,6 +275,7 @@ export default function CateringCalendar() {
           </div>
           <dl className="min-w-0 space-y-3 text-sm">
             {event.invoiced && <div><dt className="mb-1 text-xs text-[#607673]">Rechnungsnummer</dt><dd className="catering-detail">{event.invoiceNumber || "Nicht angegeben"}</dd></div>}
+            {event.invoiced && <div><dt className="mb-1 text-xs text-[#607673]">Rechnungsbetrag</dt><dd className="catering-detail" data-testid={`detail-invoice-amount-${event.id}`}>{event.invoiceAmountCents != null ? formatEuro(event.invoiceAmountCents) : "Nicht angegeben"}</dd></div>}
             <div><dt className="mb-1 text-xs text-[#607673]">E-Mail-Adresse</dt><dd className="catering-detail">{event.email || "Nicht angegeben"}</dd></div>
             <div><dt className="mb-1 text-xs text-[#607673]">Rechnungsadresse</dt><dd className="catering-detail">{event.billingAddress || "Nicht angegeben"}</dd></div>
             <div><dt className="mb-1 text-xs text-[#607673]">Bereits bezahlt</dt><dd className={event.paid ? "font-medium text-[#216a5d]" : "text-[#805925]"}>{event.paid ? "Ja" : "Nein"}</dd></div>
@@ -269,7 +300,7 @@ export default function CateringCalendar() {
           <fieldset disabled={busy} className="space-y-4">
             <legend className="sr-only">Termindaten</legend>
             <div className={`space-y-1.5 rounded-lg border-2 p-3 ${form.fromLandingPage ? "border-fuchsia-600 bg-fuchsia-50" : "border-[#dbe6e2]"}`}>
-              <Label htmlFor="catering-source" className="font-semibold">Anfrage über Landing Page (LP)?</Label>
+              <Label htmlFor="catering-source" className="font-semibold">Anfrage über Landingpage (LP)?</Label>
               <select id="catering-source" required className="flex min-h-11 w-full rounded-md border border-input bg-white px-3 text-sm font-semibold" value={form.fromLandingPage ? "yes" : "no"} onChange={event => update("fromLandingPage", event.target.value === "yes")}>
                 <option value="no">Nein – kein Rabatt</option>
                 <option value="yes">Ja – 10 % Rabatt</option>
@@ -310,7 +341,7 @@ export default function CateringCalendar() {
           <fieldset disabled={busy} className="space-y-4 rounded-lg border border-[#dbe6e2] bg-[#f2f7f4] p-4">
             <legend className="px-2 font-semibold">RECHNUNG</legend>
             {form.fromLandingPage && <p className="rounded-md bg-fuchsia-600 px-3 py-2 text-sm font-bold text-white" data-testid="invoice-lp-discount">
-              Landing Page – bei der Rechnung 10% Rabatt abziehen (Mittagskracher ausgeschlossen).
+              Landingpage – bei der Rechnung 10% Rabatt abziehen (Mittagskracher ausgeschlossen).
             </p>}
             <div className="space-y-1.5">
               <Label htmlFor="catering-invoiced">Rechnung bereits gestellt</Label>
@@ -320,8 +351,13 @@ export default function CateringCalendar() {
               </select>
             </div>
             {form.invoiced && <div className="space-y-1.5">
-              <Label htmlFor="catering-invoice-number">Rechnungsnummer (optional)</Label>
-              <Input id="catering-invoice-number" maxLength={100} placeholder="z. B. RE-2026-001" value={form.invoiceNumber} onChange={event => update("invoiceNumber", event.target.value)} />
+              <Label htmlFor="catering-invoice-number">Rechnungsnummer</Label>
+              <Input id="catering-invoice-number" required maxLength={100} placeholder="z. B. RE-2026-001" value={form.invoiceNumber} onChange={event => update("invoiceNumber", event.target.value)} />
+            </div>}
+            {form.invoiced && <div className="space-y-1.5">
+              <Label htmlFor="catering-invoice-amount">Rechnungsbetrag in €</Label>
+              <Input id="catering-invoice-amount" required inputMode="decimal" maxLength={20} placeholder="z. B. 245,50" value={amountInput}
+                onChange={event => { setAmountInput(event.target.value); setFormError(""); if (save.isError) save.reset(); }} data-testid="input-invoice-amount" />
             </div>}
             <div className="space-y-1.5">
               <Label htmlFor="catering-paid">Rechnung bereits bezahlt</Label>

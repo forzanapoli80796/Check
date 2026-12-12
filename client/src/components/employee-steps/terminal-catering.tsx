@@ -4,6 +4,7 @@ import { ArrowLeft, Bike, Car, CheckCircle2, Clock, Loader2, MapPin, Phone, Prin
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { EmployeeWorkflowState } from "@/lib/types";
+import { cateringReceiptHtml, printCateringReceipt } from "./catering-usb-print";
 
 export interface TerminalCateringEvent {
   id: string;
@@ -27,7 +28,7 @@ export function useTerminalCatering(state: EmployeeWorkflowState, active: boolea
   const store = state.selectedStore;
   const shift = state.selectedShift;
   const enabled = active && !!store && !!shift;
-  const { data } = useQuery<{ date: string; events: TerminalCateringEvent[] }>({
+  const { data } = useQuery<{ date: string; events: TerminalCateringEvent[]; printMode?: "usb" | "cloud" }>({
     queryKey: ["/api/terminal/catering-today", store, shift],
     queryFn: async () => {
       const res = await fetch(`/api/terminal/catering-today?store=${encodeURIComponent(store!)}&shift=${encodeURIComponent(shift!)}`);
@@ -38,6 +39,15 @@ export function useTerminalCatering(state: EmployeeWorkflowState, active: boolea
     refetchInterval: 5 * 60 * 1000,
   });
   return enabled ? data?.events ?? [] : [];
+}
+
+/** How this store prints: "usb" = browser print dialog on the PC with the printer, "cloud" = printer pulls the job. */
+export function useTerminalPrintMode(state: EmployeeWorkflowState): "usb" | "cloud" {
+  const { data } = useQuery<{ printMode?: "usb" | "cloud" }>({
+    queryKey: ["/api/terminal/catering-today", state.selectedStore, state.selectedShift],
+    enabled: false,
+  });
+  return data?.printMode ?? "cloud";
 }
 
 export const isTerminalArea = (state: EmployeeWorkflowState) =>
@@ -130,7 +140,17 @@ function PrintButton({ event, state }: { event: TerminalCateringEvent; state: Em
     return () => { cancelled = true; clearInterval(timer); };
   }, [print, state.selectedStore]);
 
+  const printMode = useTerminalPrintMode(state);
   const send = async () => {
+    if (printMode === "usb") {
+      try {
+        await printCateringReceipt(cateringReceiptHtml(event, state.selectedStore!, shiftLabel(state)));
+        setPrint({ kind: "idle" });
+      } catch {
+        setPrint({ kind: "error", message: "Druckfenster konnte nicht geöffnet werden. Bitte erneut versuchen." });
+      }
+      return;
+    }
     setPrint({ kind: "sending" });
     try {
       const res = await fetch("/api/terminal/catering-print", {

@@ -534,7 +534,7 @@ export default function WhiteboardStep({ state, updateState, goBack }: Whiteboar
         )}
 
         <Button
-          onClick={() => updateState({ step: 'area' })}
+          onClick={goBack}
           variant="outline"
           className="w-full"
           data-testid="button-back"

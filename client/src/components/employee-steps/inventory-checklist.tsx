@@ -241,7 +241,7 @@ export default function InventoryChecklist({ state, updateState, goBack }: Inven
         <div className="flex space-x-4">
           <Button
             variant="outline"
-            onClick={() => updateState({ step: 'area' })}
+            onClick={goBack}
             className="flex-1"
           >
             Zurück

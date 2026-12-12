@@ -4,7 +4,7 @@ import { and, asc, eq, lt } from "drizzle-orm";
 import { db } from "./db";
 import { cateringEvents, cateringPrinters, cateringPrintJobs } from "@shared/schema";
 import { cateringSlotsForShift } from "@shared/catering-conflicts";
-import { cateringReceiptStarPrnt, cateringReceiptText } from "./catering-receipt";
+import { cateringReceiptEposXml, cateringReceiptStarPrnt, cateringReceiptText } from "./catering-receipt";
 
 const STORES = ["JP23", "KP5", "TS17"] as const;
 const SHIFTS = ["frühschicht", "spätschicht"] as const;
@@ -30,6 +30,15 @@ const validKey = (store: string, key: string) => {
   return given.length === expected.length && timingSafeEqual(given, expected);
 };
 export const cloudPrntPath = (store: string) => `/api/cloudprnt/${store}/${printerKey(store)}`;
+export const epsonPath = (store: string) => `/api/epson-sdp/${store}/${printerKey(store)}`;
+
+/** Printer model per store. null = not yet known. */
+export const PRINTER_MODELS: Record<string, { kind: "star" | "epson" | "usb"; label: string } | null> = {
+  // USB at the store's Windows PC → printed from the browser's print dialog, no server queue.
+  KP5: { kind: "usb", label: "EPSON TM-m30III (M267E) – per USB am Windows-PC" },
+  JP23: null,
+  TS17: null,
+};
 
 async function expireOldJobs(store: string) {
   await db.update(cateringPrintJobs).set({ status: "expired", finishedAt: new Date(), message: "Drucker hat den Auftrag nicht rechtzeitig abgeholt." })
@@ -102,6 +111,55 @@ export function registerCateringPrintRoutes(app: Express) {
     }
   });
 
+  // ---- Epson Server Direct Print: the store's TM printer polls this URL ----
+  app.post("/api/epson-sdp/:store/:key", async (req, res) => {
+    const store = req.params.store;
+    if (!(STORES as readonly string[]).includes(store) || !validKey(store, req.params.key)) return res.status(404).end();
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const body = req.body ?? {};
+      await touchPrinter(store, String(body.ID || body.Name || "epson"));
+      const type = String(body.ConnectionType || "");
+
+      if (type === "SetResponse") {
+        const xml = String(body.ResponseFile || "");
+        for (const block of xml.split(/<ePOSPrint>/i).slice(1)) {
+          const id = /<printjobid>([^<]*)<\/printjobid>/i.exec(block)?.[1]?.trim();
+          if (!id) continue;
+          const ok = /success="true"/i.test(block);
+          const code = /code="([^"]*)"/i.exec(block)?.[1] || "";
+          await db.update(cateringPrintJobs).set({ status: ok ? "done" : "failed", finishedAt: new Date(), message: ok ? "" : `Drucker meldet: ${code || "Fehler"}` })
+            .where(and(eq(cateringPrintJobs.id, id), eq(cateringPrintJobs.store, store)));
+        }
+        return res.status(200).end();
+      }
+
+      // GetRequest (default): hand out the oldest pending job, or an empty response if none.
+      await expireOldJobs(store);
+      const [job] = await db.select().from(cateringPrintJobs)
+        .where(and(eq(cateringPrintJobs.store, store), eq(cateringPrintJobs.status, "pending")))
+        .orderBy(asc(cateringPrintJobs.createdAt)).limit(1);
+      if (!job) return res.status(200).type("text/xml").send("");
+      const [event] = await db.select().from(cateringEvents).where(eq(cateringEvents.id, job.eventId));
+      if (!event) {
+        await db.update(cateringPrintJobs).set({ status: "failed", finishedAt: new Date(), message: "Catering-Termin wurde gelöscht." }).where(eq(cateringPrintJobs.id, job.id));
+        return res.status(200).type("text/xml").send("");
+      }
+      await db.update(cateringPrintJobs).set({ status: "printing", fetchedAt: new Date() }).where(eq(cateringPrintJobs.id, job.id));
+      const xml = `<?xml version="1.0" encoding="utf-8"?>
+<PrintRequestInfo Version="2.00">
+<ePOSPrint>
+<Parameter><devid>local_printer</devid><timeout>10000</timeout><printjobid>${job.id}</printjobid></Parameter>
+<PrintData>${cateringReceiptEposXml(event, store, job.shift)}</PrintData>
+</ePOSPrint>
+</PrintRequestInfo>`;
+      return res.status(200).type("text/xml; charset=utf-8").send(xml);
+    } catch (error) {
+      console.error("Epson SDP error:", error);
+      res.status(503).end();
+    }
+  });
+
   // ---- Terminal: queue a print of today's catering for this store + shift ----
   app.post("/api/terminal/catering-print", async (req, res) => {
     const { eventId, store, shift } = req.body ?? {};
@@ -147,9 +205,12 @@ export function registerCateringPrinterAdminRoute(app: Express) {
       const rows = await db.select().from(cateringPrinters);
       res.json(STORES.map(store => {
         const row = rows.find(r => r.store === store);
+        const model = PRINTER_MODELS[store];
         return {
           store,
-          path: cloudPrntPath(store),
+          kind: model?.kind ?? null,
+          model: model?.label ?? null,
+          path: !model || model.kind === "usb" ? null : model.kind === "epson" ? epsonPath(store) : cloudPrntPath(store),
           lastSeenAt: row?.lastSeenAt ?? null,
           online: !!row && Date.now() - row.lastSeenAt.getTime() < ONLINE_MS,
         };

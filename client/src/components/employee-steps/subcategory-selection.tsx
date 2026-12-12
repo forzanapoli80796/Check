@@ -43,6 +43,8 @@ export default function SubcategorySelection({ state, updateState, goBack }: Sub
     // Check if this is a whiteboard subcategory - go directly to whiteboard view
     if (subcategory.categoryType === 'whiteboard') {
       updateState({ 
+        selectedParentArea: state.selectedArea,
+        selectedParentAreaName: state.selectedAreaName,
         selectedArea: subcategory.id, 
         selectedAreaName: subcategory.name,
         selectedAreaType: 'whiteboard',
@@ -59,6 +61,7 @@ export default function SubcategorySelection({ state, updateState, goBack }: Sub
     
     updateState({ 
       selectedParentArea: state.selectedArea,
+      selectedParentAreaName: state.selectedAreaName,
       selectedArea: subcategory.id, 
       selectedAreaName: getKuecheDisplayName(subcategory.name),
       selectedAreaUseShifts: useShifts,
@@ -229,8 +232,7 @@ export default function SubcategorySelection({ state, updateState, goBack }: Sub
       if (selectedStore === 'TS17') return false;
       if (state.selectedShift === 'spätschicht') return false;
     }
-    // Mittwochsliste: nur JP23, nur Frühschicht (Küche)
-    if (sub.name === 'Mittwochsliste' && selectedStore !== 'JP23') return false;
+    // Mittwochsliste: alle Stores (JP23, KP5, TS17), nur Frühschicht (TS17: START)
     const restrictedDay = DAY_RESTRICTED[sub.name];
     return restrictedDay === undefined || restrictedDay === todayJS;
   });

@@ -97,3 +97,16 @@ export function cateringReceiptText(event: CateringEvent, store: string, shift: 
     return line.center ? text.padStart(Math.floor((WIDTH + text.length) / 2)) : text;
   }).join("\n") + "\n";
 }
+
+const xmlEscape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** Epson ePOS-Print XML document (for TM printers, e.g. TM-m30III / M267E). */
+export function cateringReceiptEposXml(event: CateringEvent, store: string, shift: string, printedAt = new Date()): string {
+  const parts: string[] = ['<epos-print xmlns="http://www.epson-pos.com/schemas/2011/03/epos-print">', '<text lang="en"/>'];
+  for (const line of receiptLines(event, store, shift, printedAt)) {
+    const size = line.big ? 2 : 1;
+    parts.push(`<text align="${line.center ? "center" : "left"}" width="${size}" height="${size}" em="${line.bold || line.big ? "true" : "false"}">${xmlEscape(line.text)}&#10;</text>`);
+  }
+  parts.push('<text width="1" height="1" em="false" align="left"/>', '<feed line="2"/>', '<cut type="feed"/>', "</epos-print>");
+  return parts.join("");
+}

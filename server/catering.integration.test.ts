@@ -70,7 +70,7 @@ test("catering admin CRUD, persistence and input validation", async () => {
     const list = await (await fetch(`${base}/api/catering-events`, { headers })).json();
     assert.ok(list.some((r: { id: string }) => r.id === id));
     const updated = await fetch(`${base}/api/catering-events/${id}`, { method: "PUT", headers,
-      body: JSON.stringify({ ...body, date: "2031-01-01", time: "08:00", invoiced: true, invoiceNumber: " RE-2031-001 ", store: "TS17", email: "catering@example.com", billingAddress: "Testfirma\nTeststraße 1\n12345 Teststadt", paid: true }) });
+      body: JSON.stringify({ ...body, date: "2031-01-01", time: "08:00", invoiced: true, invoiceNumber: " RE-2031-001 ", invoiceAmountCents: 24550, store: "TS17", email: "catering@example.com", billingAddress: "Testfirma\nTeststraße 1\n12345 Teststadt", paid: true }) });
     assert.equal(updated.status, 200);
     const [persisted] = await db.select().from(cateringEvents).where(eq(cateringEvents.id, id!));
     assert.equal(persisted.date, "2031-01-01");

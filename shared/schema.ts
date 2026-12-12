@@ -294,6 +294,8 @@ export const cateringEvents = pgTable("catering_events", {
   paid: boolean("paid").notNull().default(false),
   invoiced: boolean("invoiced").notNull().default(false),
   invoiceNumber: text("invoice_number").notNull().default(""),
+  /** Invoice amount in euro cents (gross); null = not entered. */
+  invoiceAmountCents: integer("invoice_amount_cents"),
   /** Request came in via the landing page → 10 % discount. */
   fromLandingPage: boolean("from_landing_page").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -319,10 +321,17 @@ export const cateringEventInputSchema = z.object({
   paid: z.boolean().default(false),
   invoiced: z.boolean(),
   invoiceNumber: z.string().trim().max(100).default(""),
+  invoiceAmountCents: z.number().int().min(0).max(100_000_000).nullable().default(null),
   fromLandingPage: z.boolean().default(false),
 }).strict().superRefine((value, ctx) => {
   if (value.fulfillmentType === "delivery" && !value.address) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["address"], message: "Bitte eine Lieferadresse eingeben." });
+  }
+  if (value.invoiced && !value.invoiceNumber) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["invoiceNumber"], message: "Bitte die Rechnungsnummer eingeben." });
+  }
+  if (value.invoiced && value.invoiceAmountCents == null) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["invoiceAmountCents"], message: "Bitte den Rechnungsbetrag eingeben." });
   }
 });
 export type CateringEvent = typeof cateringEvents.$inferSelect;

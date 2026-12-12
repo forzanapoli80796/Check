@@ -4,7 +4,7 @@ import { asc, eq } from "drizzle-orm";
 import { db } from "./db";
 import { cateringEvents, cateringEventInputSchema } from "@shared/schema";
 import { cateringSlotsForShift } from "@shared/catering-conflicts";
-import { berlinToday, registerCateringPrintRoutes, registerCateringPrinterAdminRoute } from "./catering-print-routes";
+import { berlinToday, registerCateringPrintRoutes, registerCateringPrinterAdminRoute, PRINTER_MODELS } from "./catering-print-routes";
 
 
 const COOKIE = "catering_admin";
@@ -65,7 +65,7 @@ export function registerCateringRoutes(app: Express) {
           contactPhone: row.contactPhone,
           slotTimes: slots.map(slot => slot.time).sort(),
         }));
-      res.json({ date: today, events: result });
+      res.json({ date: today, events: result, printMode: PRINTER_MODELS[store]?.kind === "usb" ? "usb" : "cloud" });
     } catch {
       res.status(503).json({ message: "Catering-Infos konnten nicht geladen werden." });
     }
