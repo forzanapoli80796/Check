@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { MANAGEMENT_CATEGORY_NAME } from "@shared/management";
 import { isManagementSession } from "@/lib/management";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -39,6 +40,7 @@ export default function SubcategorySelection({ state, updateState, goBack }: Sub
     return baseName;
   };
 
+  const choosingRole = isManagementSession() && state.selectedAreaName === MANAGEMENT_CATEGORY_NAME;
   const selectSubcategory = (subcategory: Category) => {
     // Check if this is a whiteboard subcategory - go directly to whiteboard view
     if (subcategory.categoryType === 'whiteboard') {
@@ -66,7 +68,7 @@ export default function SubcategorySelection({ state, updateState, goBack }: Sub
       selectedAreaName: getKuecheDisplayName(subcategory.name),
       selectedAreaUseShifts: useShifts,
       selectedAreaType: useShifts ? ((subcategory.categoryType as 'shifts' | 'simple' | 'inventory' | 'whiteboard') || "shifts") : (subcategory.categoryType === 'inventory' ? 'inventory' : 'simple'),
-      step: needsShiftPhase ? 'shift-phase' : 'tasks'
+      step: choosingRole && subcategory.name === 'Betriebsleiter' ? 'reviews' : needsShiftPhase ? 'shift-phase' : 'tasks'
     });
   };
 
@@ -163,7 +165,7 @@ export default function SubcategorySelection({ state, updateState, goBack }: Sub
         <CardContent className="pt-6">
           <div className="flex items-center mb-6">
             <div className="step-indicator mr-3">2</div>
-            <h2 className="text-xl font-medium">{t.employee.subcategorySelection?.title || 'Kategorie auswählen'}</h2>
+            <h2 className="text-xl font-medium">{choosingRole ? 'Rolle auswählen' : t.employee.subcategorySelection?.title || 'Kategorie auswählen'}</h2>
           </div>
           <div className="grid grid-cols-1 gap-3">
             {Array.from({ length: 4 }).map((_, i) => (
@@ -278,7 +280,7 @@ export default function SubcategorySelection({ state, updateState, goBack }: Sub
       <CardContent className="pt-6">
         <div className="flex items-center mb-6">
           <div className="step-indicator mr-3">2</div>
-          <h2 className="text-xl font-medium">{t.employee.subcategorySelection?.title || 'Kategorie auswählen'}</h2>
+          <h2 className="text-xl font-medium">{choosingRole ? 'Rolle auswählen' : t.employee.subcategorySelection?.title || 'Kategorie auswählen'}</h2>
         </div>
         <div className="grid grid-cols-1 gap-3">
           <TerminalCateringTile events={cateringEvents} onOpen={() => setShowCatering(true)} />

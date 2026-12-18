@@ -1,3 +1,4 @@
+import { matchesPassword } from './passwords';
 import type { Express } from "express";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "./db";
@@ -30,8 +31,7 @@ export function registerMhdMailRoutes(app: Express) {
     }
   });
 
-  // Existing admin login is browser-local; verify the admin code server-side
-  // for this side-effecting endpoint rather than trusting a browser flag.
+  // Require a fresh confirmation before resending mail.
   const failedAuth = new Map<string, { count: number; until: number }>();
   app.post("/api/mhd-mail/:id/retry", async (req, res) => {
     try {
@@ -42,7 +42,7 @@ export function registerMhdMailRoutes(app: Express) {
       if (failures && failures.count >= 5) return res.status(429).json({ message: "Zu viele falsche Admin-Codes. Bitte in 15 Minuten erneut versuchen." });
       const storage = await getStorage();
       const config = await storage.getAppSetting("admin_password");
-      if (typeof req.body?.code !== "string" || req.body.code !== (config?.settingValue || "0001")) {
+      if (!await matchesPassword(req.body?.code,config?.settingValue)) {
         failedAuth.set(ip, { count: (failures?.count || 0) + 1, until: failures?.until || now + 900_000 });
         return res.status(401).json({ message: "Admin-Code ist nicht korrekt." });
       }

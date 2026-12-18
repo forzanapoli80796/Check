@@ -1,8 +1,10 @@
+import { missingReport } from './missing-report';
+import { registerReviewRoutes } from './checklist-reviews';
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { DatabaseStorage, getStorage } from "./storage";
 import { registerMhdMailRoutes } from "./mhd-mail-routes";
-import { registerCateringRoutes, setCateringAdminCookie } from "./catering-routes";
+import { registerCateringRoutes } from "./catering-routes";
 import { wakeMhdMailWorker } from "./mhd-mail-queue";
 import {
   sendKugelnWarningEmail,
@@ -14,7 +16,10 @@ import {
 import { insertCategorySchema, insertTaskSchema, insertChecklistSchema, insertTeigProductionSchema, insertInventoryItemSchema, insertTerminalQuizQuestionSchema } from "@shared/schema";
 import { z } from "zod";
 import { encodeMhdItems, mhdItemsSchema } from "@shared/mhd-items";
-import { MANAGEMENT_CATEGORY_NAME, MANAGEMENT_MISSING_SETTING_KEY, MANAGEMENT_PASSWORD_KEY } from "@shared/management";
+import { MANAGEMENT_CATEGORY_NAME } from '@shared/management';
+import { registerAccess, changePassword } from './access';
+import { passwordKeys } from './passwords';
+import { notInArray } from 'drizzle-orm';
 import {
   ObjectStorageService,
   ObjectNotFoundError,
@@ -39,46 +44,8 @@ import { sanitizeWhiteboardMessage, whiteboardMessageHasText } from "@shared/whi
 export async function registerRoutes(app: Express): Promise<Server> {
   registerMhdMailRoutes(app);
   registerCateringRoutes(app);
-  // Admin verification
-  app.post("/api/admin/verify", async (req, res) => {
-    try {
-      const { code } = req.body;
-      const storage = await getStorage();
-      const adminPassword = await storage.getAppSetting("admin_password");
-      
-      // Default to "0001" if not set
-      const correctPassword = adminPassword?.settingValue || "0001";
-      
-      if (code === correctPassword) {
-        setCateringAdminCookie(res);
-        res.json({ success: true });
-      } else {
-        res.status(401).json({ success: false, message: "Invalid admin code" });
-      }
-    } catch (error) {
-      console.error("Error verifying admin code:", error);
-      res.status(500).json({ success: false, message: "Server error" });
-    }
-  });
-
-  // Betriebsleitung verification (password is set by an admin in Einstellungen)
-  app.post("/api/management/verify", async (req, res) => {
-    try {
-      const { code } = req.body ?? {};
-      const storage = await getStorage();
-      const setting = await storage.getAppSetting(MANAGEMENT_PASSWORD_KEY);
-      if (!setting?.settingValue) {
-        return res.status(409).json({ success: false, message: "Für die Betriebsleitung wurde noch kein Passwort festgelegt. Bitte im Admin unter Einstellungen festlegen." });
-      }
-      if (typeof code === "string" && code === setting.settingValue) {
-        return res.json({ success: true });
-      }
-      res.status(401).json({ success: false, message: "Ungültiges Passwort" });
-    } catch (error) {
-      console.error("Error verifying management code:", error);
-      res.status(500).json({ success: false, message: "Server error" });
-    }
-  });
+  registerReviewRoutes(app);
+  registerAccess(app);
 
   // Admin backup export
   app.get("/api/admin/backup", async (req, res) => {
@@ -121,7 +88,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           employeeMessages,
           whiteboardNotes,
           settings: boolSettings,
-          appSettings: appSettingsList,
+          appSettings: appSettingsList.filter(a => !passwordKeys.includes(a.settingKey)),
         },
       };
 
@@ -167,7 +134,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const INCLUDE_EXTS = new Set([".ts", ".tsx", ".js", ".jsx", ".css", ".html", ".md", ".json", ".txt"]);
       const INCLUDE_NAMES = new Set([".gitignore", ".replit"]);
 
-      async function collectFiles(dir: string): Promise<Array<{ path: string; content: string }>> {
+      const collectFiles = async (dir: string): Promise<Array<{ path: string; content: string }>> => {
         const results: Array<{ path: string; content: string }> = [];
         let entries: any[];
         try { entries = await fsPromises.readdir(dir, { withFileTypes: true }); } catch { return results; }
@@ -351,7 +318,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
     try {
       // Helper: batch insert to avoid hitting PG param limits
-      async function batchInsert(table: any, rows: any[], batchSize = 100) {
+      const batchInsert = async (table: any, rows: any[], batchSize = 100) => {
         if (!rows?.length) return;
         for (let i = 0; i < rows.length; i += batchSize) {
           await db.insert(table).values(rows.slice(i, i + batchSize)).onConflictDoNothing();
@@ -369,8 +336,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       await db.delete(teigProductionTable);
       await db.delete(settingsTable);
       // Preserve system app settings (passwords, backup timestamps); restore only custom ones
-      // Actually restore all – user is doing a full restore intentionally
-      await db.delete(appSettingsTable);
+      await db.delete(appSettingsTable).where(notInArray(appSettingsTable.settingKey,passwordKeys));
 
       // Re-insert in parent-first order, sanitising each row
       if (cats?.length) {
@@ -479,7 +445,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       if (appSettingItems?.length) {
-        await batchInsert(appSettingsTable, appSettingItems.map((a: any) => ({
+        await batchInsert(appSettingsTable, appSettingItems.filter((a:any)=>!passwordKeys.includes(a.settingKey)).map((a: any) => ({
           id: a.id,
           settingKey: a.settingKey,
           settingValue: a.settingValue ?? null,
@@ -495,27 +461,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Categories routes
-  app.get("/api/categories", async (req, res) => {
-    const storage = await getStorage();
-    const categories = await storage.getCategories();
-    res.json(categories);
+  // Do not send management-only tasks or categories to regular app users.
+  async function visibleCategories(level: string) {
+    const categories = await (await getStorage()).getCategories();
+    if (level !== 'app') return categories;
+    const management = new Set(categories.filter(c=>c.name===MANAGEMENT_CATEGORY_NAME).map(c=>c.id));
+    return categories.filter(c=>!management.has(c.id) && (!c.parentId || !management.has(c.parentId)));
+  }
+
+  app.get("/api/categories", async (_req, res) => {
+    res.json(await visibleCategories(res.locals.level));
   });
-  
+
   app.get("/api/categories/:id", async (req, res) => {
-    const storage = await getStorage();
-    const categories = await storage.getCategories();
-    const category = categories.find(c => c.id === req.params.id);
-    if (!category) {
-      return res.status(404).json({ message: "Category not found" });
-    }
+    const category = (await visibleCategories(res.locals.level)).find(c => c.id === req.params.id);
+    if (!category) return res.status(404).json({message:'Category not found'});
     res.json(category);
   });
 
   app.get("/api/categories/:id/subcategories", async (req, res) => {
-    res.set('Cache-Control', 'no-store');
     const storage = await getStorage();
-    const subcategories = await storage.getSubcategories(req.params.id);
-    res.json(subcategories);
+    const categories = await visibleCategories(res.locals.level);
+    if (!categories.some(c=>c.id===req.params.id)) return res.sendStatus(404);
+    res.json(await storage.getSubcategories(req.params.id));
   });
 
   app.post("/api/categories", async (req, res) => {
@@ -555,8 +523,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Tasks routes
   app.get("/api/tasks", async (req, res) => {
     const storage = await getStorage();
-    const tasks = await storage.getTasks();
-    
+    let tasks = await storage.getTasks();
+    if (res.locals.level === 'app') {
+      const ids = new Set((await visibleCategories('app')).map(c=>c.id));
+      tasks = tasks.filter(t=>ids.has(t.categoryId));
+    }
+
     // Filter by store if provided
     const { store } = req.query;
     if (store && typeof store === 'string') {
@@ -657,214 +629,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Missing checklists overview: which expected checklists were NOT submitted on a given day
   app.get("/api/missing-checklists", async (req, res) => {
     try {
-      const storage = await getStorage();
-      const { date } = req.query;
-
-      // Determine target date (default: yesterday)
-      let targetDate: Date;
-      if (date && typeof date === 'string') {
-        targetDate = new Date(date);
-      } else {
-        targetDate = new Date();
-        targetDate.setDate(targetDate.getDate() - 1);
-      }
-
-      const dayStart = new Date(targetDate);
-      dayStart.setHours(0, 0, 0, 0);
-      const dayEnd = new Date(targetDate);
-      dayEnd.setHours(23, 59, 59, 999);
-
-      // Load data
-      const allCategories = await storage.getCategories();
-      const allTasks = await storage.getTasks();
-      const allChecklists = await storage.getChecklists();
-
-      // Filter checklists submitted on the target day
-      const dayChecklists = allChecklists.filter(c => {
-        if (!c.submittedAt) return false;
-        const d = new Date(c.submittedAt);
-        return d >= dayStart && d <= dayEnd;
-      });
-
-      // Only consider categories that are checklist-relevant (not whiteboard, not parent containers)
-      // Admin can switch off reporting for the Betriebsleitung area (default: reported)
-      const managementSetting = await storage.getSettingByKey(MANAGEMENT_MISSING_SETTING_KEY);
-      const reportManagement = managementSetting ? managementSetting.value : true;
-      const managementParentIds = new Set(
-        allCategories.filter(c => c.name === MANAGEMENT_CATEGORY_NAME && !c.parentId).map(c => c.id)
-      );
-      const isManagementCategory = (cat: { id: string; parentId: string | null }) =>
-        managementParentIds.has(cat.id) || (cat.parentId !== null && managementParentIds.has(cat.parentId));
-
-      const relevantCategories = allCategories.filter(cat =>
-        cat.categoryType !== 'whiteboard' &&
-        !cat.isSubcategoryParent &&
-        (reportManagement || !isManagementCategory(cat))
-      );
-
-      const STORES = ['JP23', 'KP5', 'TS17'];
-      const SHIFT_COMBOS = [
-        'frühschicht_schichtanfang',
-        'frühschicht_schichtende',
-        'spätschicht_schichtanfang',
-        'spätschicht_schichtende',
-      ];
-
-      const missing: Array<{
-        categoryId: string;
-        categoryName: string;
-        store: string;
-        shiftType: string;
-      }> = [];
-
-      for (const cat of relevantCategories) {
-        const catTasks = allTasks.filter(t => t.categoryId === cat.id);
-
-        for (const store of STORES) {
-          const storeTasks = catTasks.filter(t =>
-            !t.stores || t.stores.length === 0 || t.stores.includes(store)
-          );
-
-          if (storeTasks.length === 0) continue; // No tasks for this store → skip
-
-          if (cat.useShifts) {
-            // Determine which shift combos are expected based on tasks
-            const excluded = cat.excludedShiftCombos ?? [];
-            // TS17 only ever asks START/ENDE (no separate Frühschicht/Spätschicht selection):
-            // START submits as frühschicht_schichtanfang, ENDE submits as spätschicht_schichtende.
-            // The other two combos can never be submitted for TS17, so they must never be reported as missing.
-            const ts17Excluded = ['frühschicht_schichtende', 'spätschicht_schichtanfang'];
-            const expectedCombos = SHIFT_COMBOS.filter(combo => {
-              if (excluded.includes(combo)) return false;
-              if (store === 'TS17' && ts17Excluded.includes(combo)) return false;
-              const [shift, phase] = combo.split('_') as [string, string];
-              return storeTasks.some(t =>
-                (t.shift === shift || t.shift === 'both') &&
-                (t.shiftPhase === phase || t.shiftPhase === 'both')
-              );
-            });
-
-            for (const shiftType of expectedCombos) {
-              const submitted = dayChecklists.some(
-                c => c.categoryId === cat.id && c.store === store && c.shiftType === shiftType
-              );
-              if (!submitted) {
-                missing.push({ categoryId: cat.id, categoryName: cat.name, store, shiftType });
-              }
-            }
-          } else {
-            // Simple/inventory: expect one submission per store
-            const submitted = dayChecklists.some(
-              c => c.categoryId === cat.id && c.store === store
-            );
-            if (!submitted) {
-              missing.push({ categoryId: cat.id, categoryName: cat.name, store, shiftType: 'keine_schicht' });
-            }
-          }
-        }
-      }
-
-      // All day-restricted categories use "next-day" reporting:
-      // They are excluded from the general missing pool and handled by dedicated daily handlers.
-      // Each handler checks the PREVIOUS day's submissions when the admin views the NEXT day.
-      // 0=Sun 1=Mon 2=Tue 3=Wed 4=Thu 5=Fri 6=Sat
-
-      // Derive local day-of-week from the date query param (or targetDate) to avoid UTC shift
-      const dateStr = typeof date === 'string' ? date : targetDate.toISOString().split('T')[0];
-      const [yr, mo, dy] = dateStr.split('-').map(Number);
-      const targetDayOfWeek = new Date(yr, mo - 1, dy).getDay();
-
-      // Helper: filter already-loaded allChecklists by a local date (avoids broken getChecklistsByDateRange)
-      const checklistsForLocalDate = (localDy: number) => {
-        const d = new Date(yr, mo - 1, localDy);
-        const start = new Date(d); start.setHours(0, 0, 0, 0);
-        const end = new Date(d); end.setHours(23, 59, 59, 999);
-        return allChecklists.filter(c => {
-          if (!c.submittedAt) return false;
-          const ts = new Date(c.submittedAt);
-          return ts >= start && ts <= end;
-        });
-      };
-
-      // Day-restricted category names — excluded from the general pool entirely
-      const DAY_RESTRICTED_NAMES = new Set([
-        'Montagsliste',
-        'Mittwochsliste',
-        'Sonder/Samstagsreinigung',
-        'MHD-Check',
-      ]);
-
-      const filteredMissing = missing.filter(entry => {
-        const nameLower = entry.categoryName.toLowerCase();
-        // INVENTUR/NON-FOOD: never show as missing
-        if (nameLower.includes('inventur') || nameLower.includes('non-food')) return false;
-        // All day-restricted categories: handled by dedicated daily handlers below
-        if (DAY_RESTRICTED_NAMES.has(entry.categoryName)) return false;
-        return true;
-      });
-
-      // Rule: submitted on Day X → error appears ONLY on Day X+1 (Folgetag).
-      // Admin defaults to yesterday, so selectedDate = Day X → targetDayOfWeek = X's DOW.
-      // Each handler checks the selected day itself (dy), not dy-1.
-      // 0=Sun 1=Mon 2=Tue 3=Wed 4=Thu 5=Fri 6=Sat
-
-      // ── MONDAY selected (admin opened Tuesday): Montagsliste alle Stores ─────
-      if (targetDayOfWeek === 1) {
-        const dayChecklists = checklistsForLocalDate(dy);
-        const cat = allCategories.find(c => c.name === 'Montagsliste');
-        if (cat) {
-          for (const store of ['JP23', 'KP5', 'TS17']) {
-            const submitted = dayChecklists.some(c => c.categoryId === cat.id && c.store === store);
-            if (!submitted) filteredMissing.push({ categoryId: cat.id, categoryName: cat.name, store, shiftType: 'keine_schicht' });
-          }
-        }
-      }
-
-      // ── WEDNESDAY selected (admin opened Thursday): Mittwochsliste ──────────
-      // Alle Stores (JP23, KP5, TS17) – Frühschicht (TS17: START).
-      if (targetDayOfWeek === 3) {
-        const dayChecklists = checklistsForLocalDate(dy);
-        const cat = allCategories.find(c => c.name === 'Mittwochsliste');
-        if (cat) {
-          for (const store of ['JP23', 'KP5', 'TS17']) {
-            const submitted = dayChecklists.some(c => c.categoryId === cat.id && c.store === store);
-            if (!submitted) filteredMissing.push({ categoryId: cat.id, categoryName: cat.name, store, shiftType: 'keine_schicht' });
-          }
-        }
-      }
-
-      // ── FRIDAY selected (admin opened Saturday): MHD-Check ──────────────────
-      if (targetDayOfWeek === 5) {
-        const dayChecklists = checklistsForLocalDate(dy);
-        const cat = allCategories.find(c => c.name === 'MHD-Check');
-        if (cat) {
-          for (const store of STORES) {
-            const submitted = dayChecklists.some(c => c.categoryId === cat.id && c.store === store);
-            if (!submitted) filteredMissing.push({ categoryId: cat.id, categoryName: cat.name, store, shiftType: 'keine_schicht' });
-          }
-        }
-      }
-
-      // ── SATURDAY selected (admin opened Sunday): Sonder/Samstagsreinigung ───
-      // Nur JP23 & KP5 – TS17 erhält diese Liste nicht
-      if (targetDayOfWeek === 6) {
-        const dayChecklists = checklistsForLocalDate(dy);
-        const cat = allCategories.find(c => c.name === 'Sonder/Samstagsreinigung');
-        if (cat) {
-          for (const store of ['JP23', 'KP5']) {
-            const submitted = dayChecklists.some(c => c.categoryId === cat.id && c.store === store);
-            if (!submitted) filteredMissing.push({ categoryId: cat.id, categoryName: cat.name, store, shiftType: 'keine_schicht' });
-          }
-        }
-      }
-
       res.setHeader('Cache-Control', 'no-store');
-      res.json({
-        date: dateStr,
-        totalMissing: filteredMissing.length,
-        missing: filteredMissing,
-        submittedCount: dayChecklists.length,
-      });
+      res.json(await missingReport(req.query.date));
     } catch (error) {
       console.error("Error computing missing checklists:", error);
       res.status(500).json({ message: "Server error" });
@@ -896,6 +662,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Validate base checklist data
       const validatedData = insertChecklistSchema.parse(baseData);
+      if (res.locals.level === 'app') {
+        const category = await storage.getCategoryById(validatedData.categoryId);
+        const parent = category?.parentId ? await storage.getCategoryById(category.parentId) : undefined;
+        if (!category || category.name===MANAGEMENT_CATEGORY_NAME || parent?.name===MANAGEMENT_CATEGORY_NAME) return res.sendStatus(403);
+      }
       let multiItemFields = {};
       if (mhdItems !== undefined) {
         const parsedItems = mhdItemsSchema.safeParse(mhdItems);
@@ -1592,6 +1363,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       const mimeType = matches[1];
+      if (!['image/jpeg','image/png','image/gif','image/webp','image/jpg'].includes(mimeType)) return res.sendStatus(415);
       const base64Data = matches[2];
       const buffer = Buffer.from(base64Data, 'base64');
       
@@ -1647,6 +1419,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       // Parse the path to get bucket and object name
+      const directory = process.env.PRIVATE_OBJECT_DIR;
+      if (!directory || !imagePath.startsWith(`${directory}/whiteboard/`) || !/^whiteboard-[a-f0-9-]+\.(jpg|png|gif|webp)$/i.test(imagePath.slice(directory.length+12))) return res.sendStatus(404);
       const pathParts = imagePath.split('/').filter(p => p);
       const bucketName = pathParts[0];
       const objectName = pathParts.slice(1).join('/');
@@ -1794,15 +1568,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { key } = req.params;
       const storage = await getStorage();
-      let setting = await storage.getAppSetting(key);
-      
-      // If setting doesn't exist, create default values for passwords
-      if (!setting && (key === "app_password" || key === "admin_password")) {
-        const defaultValue = key === "app_password" ? "0101" : "0001";
-        console.log(`Creating default ${key}: ${defaultValue}`);
-        setting = await storage.updateAppSetting(key, defaultValue);
-      }
-      
+      const setting = await storage.getAppSetting(key);
+      if (passwordKeys.includes(key)) return res.json({configured:!!setting?.settingValue});
       if (!setting) {
         return res.status(404).json({ message: "Setting not found" });
       }
@@ -1828,6 +1595,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const storage = await getStorage();
+      if (passwordKeys.includes(key)) {
+        if (!value.trim() || value.length>1024) return res.sendStatus(400);
+        await changePassword(key, value);
+        return res.json({configured:true});
+      }
       const setting = await storage.updateAppSetting(key, value);
       res.json(setting);
     } catch (error) {

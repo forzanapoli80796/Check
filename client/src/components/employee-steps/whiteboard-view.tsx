@@ -1,3 +1,4 @@
+import { appFetch } from "@/lib/app-access";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -25,7 +26,7 @@ export function WhiteboardView({ state, updateState }: WhiteboardViewProps) {
   const { data: entries, isLoading} = useQuery<StoreWhiteboard[]>({
     queryKey: ["/api/whiteboard", state.selectedStore],
     queryFn: async () => {
-      const response = await fetch(`/api/whiteboard/${state.selectedStore}`);
+      const response = await appFetch(`/api/whiteboard/${state.selectedStore}`);
       return response.json();
     },
     enabled: !!state.selectedStore,

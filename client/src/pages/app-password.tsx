@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Lock, Eye, EyeOff } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { useQuery } from "@tanstack/react-query";
+import { appFetch } from "@/lib/app-access";
 import AppLogo from "@/components/app-logo";
 
 export default function AppPassword() {
@@ -14,44 +14,37 @@ export default function AppPassword() {
   const [, navigate] = useLocation();
   const { toast } = useToast();
   
-  // Load app password from database
-  const { data: appPassData, isLoading } = useQuery({
-    queryKey: ["/api/app-settings/app_password"],
-    retry: false,
-  });
-
-  // Check if already authenticated
-  const isAuthenticated = sessionStorage.getItem("appAuthenticated") === "true";
-  
-  // If already authenticated, redirect to role selection (using useEffect to prevent React warning)
+  const [isLoading,setLoading] = useState(false);
   useEffect(() => {
-    if (isAuthenticated) {
-      navigate("/role-selection");
-    }
-  }, [isAuthenticated, navigate]);
+    if (sessionStorage.getItem('appAuthenticated') !== 'true') return;
+    let active = true;
+    appFetch('/api/access/session').then(res=>{
+      if (active && res.ok) navigate('/role-selection');
+    }).catch(()=>{});
+    return ()=>{ active=false; };
+  },[navigate]);
 
-  // Don't render form if already authenticated
-  if (isAuthenticated) {
-    return null;
-  }
-
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
-    // Get password from database, fallback to default "0101"
-    const correctPassword = (appPassData as any)?.settingValue || "0101";
-    
-    if (password === correctPassword) {
-      sessionStorage.setItem("appAuthenticated", "true");
-      navigate("/role-selection");
-    } else {
-      toast({
-        title: "Falsches Passwort",
-        description: "Bitte versuche es erneut.",
-        variant: "destructive",
+    if (isLoading || !password) return;
+    setLoading(true);
+    try {
+      const res = await appFetch('/api/access/login', {
+        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:password}),
       });
-      setPassword("");
-    }
+      if (!res.ok) {
+        const body = await res.json().catch(()=>({}));
+        toast({title:'Anmeldung fehlgeschlagen',description:body.message || 'Bitte erneut versuchen.',variant:'destructive'});
+        setPassword('');
+        return;
+      }
+      const session = await appFetch('/api/access/session');
+      if (!session.ok) throw new Error();
+      sessionStorage.setItem('appAuthenticated','true');
+      navigate('/role-selection');
+    } catch {
+      toast({title:'Anmeldung nicht möglich',description:'Bitte Verbindung und Cookie-Einstellungen prüfen.',variant:'destructive'});
+    } finally { setLoading(false); }
   };
 
   return (
@@ -75,7 +68,7 @@ export default function AppPassword() {
           <div className="space-y-4">
             <div className="relative">
               <Input
-                type="text"
+                type={showPassword ? "text" : "password"}
                 name="forzacheck-access"
                 autoComplete="off"
                 value={password}

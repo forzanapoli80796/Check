@@ -1,3 +1,4 @@
+import { appFetch } from "@/lib/app-access";
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -75,7 +76,7 @@ function ArchivWeekCard({ kw, year, monday, sunday, formatShort }: ArchivWeekCar
   const { data: history, isLoading } = useQuery<{ id: string; kw: number; year: number; weekday: number; store: string; kugelMenge: number; savedAt: string }[]>({
     queryKey: ['/api/teig-production-history', kw, year],
     queryFn: async () => {
-      const res = await fetch(`/api/teig-production-history?kw=${kw}&year=${year}`);
+      const res = await appFetch(`/api/teig-production-history?kw=${kw}&year=${year}`);
       return res.json();
     },
   });

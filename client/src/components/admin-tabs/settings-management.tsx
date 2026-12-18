@@ -1,3 +1,5 @@
+import { appFetch } from "@/lib/app-access";
+import { accessHeaders } from "@/lib/review-access";
 import { useState, useRef } from "react";
 import { GithubBackupSummary, type GithubBackupSummaryData } from "./github-backup-summary";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -20,16 +22,6 @@ export function SettingsManagement() {
   const [adminPassword, setAdminPassword] = useState("");
   const [managementPassword, setManagementPassword] = useState("");
 
-  const { data: appPassData } = useQuery({
-    queryKey: ["/api/app-settings/app_password"],
-    retry: false,
-  });
-
-  const { data: adminPassData } = useQuery({
-    queryKey: ["/api/app-settings/admin_password"],
-    retry: false,
-  });
-
   const updateAppPasswordMutation = useMutation({
     mutationFn: async (password: string) => {
       await apiRequest("PUT", "/api/app-settings/app_password", { value: password });
@@ -38,6 +30,8 @@ export function SettingsManagement() {
       queryClient.invalidateQueries({ queryKey: ["/api/app-settings/app_password"] });
       toast({ title: "Erfolgreich geändert", description: "Das App-Passwort wurde aktualisiert." });
       setAppPassword("");
+      sessionStorage.clear();
+      window.location.replace('/');
     },
     onError: () => {
       toast({ title: "Fehler", description: "App-Passwort konnte nicht geändert werden.", variant: "destructive" });
@@ -52,6 +46,8 @@ export function SettingsManagement() {
       queryClient.invalidateQueries({ queryKey: ["/api/app-settings/admin_password"] });
       toast({ title: "Erfolgreich geändert", description: "Das Admin-Passwort wurde aktualisiert." });
       setAdminPassword("");
+      sessionStorage.removeItem('review-access');
+      window.location.replace('/admin-login');
     },
     onError: () => {
       toast({ title: "Fehler", description: "Admin-Passwort konnte nicht geändert werden.", variant: "destructive" });
@@ -107,9 +103,9 @@ export function SettingsManagement() {
     try {
       const text = await restoreFile.text();
       const data = JSON.parse(text);
-      const res = await fetch("/api/admin/restore", {
+      const res = await appFetch("/api/admin/restore", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...accessHeaders(), "Content-Type": "application/json" },
         body: JSON.stringify(data),
       });
       const result = await res.json();
@@ -130,7 +126,7 @@ export function SettingsManagement() {
   const handleBackupDownload = async () => {
     setIsDownloading(true);
     try {
-      const response = await fetch("/api/admin/backup");
+      const response = await appFetch("/api/admin/backup", {headers:accessHeaders()});
       if (!response.ok) throw new Error("Backup fehlgeschlagen");
       const blob = await response.blob();
       const date = new Date().toISOString().slice(0, 10);
@@ -161,7 +157,7 @@ export function SettingsManagement() {
     setIsGithubPushing(true);
     setGithubResult(null);
     try {
-      const res = await fetch("/api/admin/github-backup", { method: "POST" });
+      const res = await appFetch("/api/admin/github-backup", { method: "POST" });
       const data = await res.json();
       if (data.success) {
         const fileInfo = data.filesCount ? ` (${data.filesCount} Dateien)` : "";
@@ -185,9 +181,14 @@ export function SettingsManagement() {
     return d.toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" });
   };
 
-  const handleLogout = () => {
-    sessionStorage.removeItem("appAuthenticated");
-    window.location.href = "/";
+  const handleLogout = async () => {
+    try {
+      const response = await appFetch('/api/access/logout',{method:'POST'});
+      if (!response.ok && response.status !== 401) throw new Error();
+      sessionStorage.clear();
+      queryClient.clear();
+      window.location.replace('/');
+    } catch { toast({title:'Abmelden fehlgeschlagen. Bitte erneut versuchen.',variant:'destructive'}); }
   };
 
   return (
@@ -216,12 +217,12 @@ export function SettingsManagement() {
           <div>
             <Label htmlFor="app-password" className="font-medium">App-Passwort ändern</Label>
             <p className="text-sm text-gray-600 mb-2">
-              Aktuelles Passwort: {(appPassData as any)?.settingValue || "0101"}
+              Nach dem Ändern ist eine erneute Anmeldung erforderlich.
             </p>
             <div className="flex gap-2">
               <Input
                 id="app-password"
-                type="text"
+                type="password" autoComplete="new-password"
                 placeholder="Neues Passwort eingeben"
                 value={appPassword}
                 onChange={e => setAppPassword(e.target.value)}
@@ -242,12 +243,12 @@ export function SettingsManagement() {
           <div className="border-t pt-4">
             <Label htmlFor="admin-password" className="font-medium">Admin-Passwort ändern</Label>
             <p className="text-sm text-gray-600 mb-2">
-              Aktuelles Passwort: {(adminPassData as any)?.settingValue || "0001"}
+              Nach dem Ändern ist eine erneute Anmeldung erforderlich.
             </p>
             <div className="flex gap-2">
               <Input
                 id="admin-password"
-                type="text"
+                type="password" autoComplete="new-password"
                 placeholder="Neues Passwort eingeben"
                 value={adminPassword}
                 onChange={e => setAdminPassword(e.target.value)}
@@ -268,14 +269,14 @@ export function SettingsManagement() {
           <div className="border-t pt-4">
             <Label htmlFor="management-password" className="font-medium">Passwort Betriebsleitung</Label>
             <p className="text-sm text-gray-600 mb-2">
-              {managementPassMissing || !(managementPassData as any)?.settingValue
+              {managementPassMissing || !(managementPassData as any)?.configured
                 ? "Noch nicht festgelegt – die Betriebsleitung kann sich erst nach dem Festlegen anmelden."
-                : `Aktuelles Passwort: ${(managementPassData as any).settingValue}`}
+                : "Passwort ist festgelegt."}
             </p>
             <div className="flex gap-2">
               <Input
                 id="management-password"
-                type="text"
+                type="password" autoComplete="new-password"
                 placeholder="Neues Passwort eingeben"
                 value={managementPassword}
                 onChange={e => setManagementPassword(e.target.value)}

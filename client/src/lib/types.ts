@@ -3,7 +3,7 @@ export interface UserSession {
 }
 
 export interface EmployeeWorkflowState {
-  step: 'store' | 'employee-info' | 'area' | 'shift' | 'subcategory' | 'quiz' | 'whiteboard-confirmation' | 'shift-phase' | 'tasks' | 'success' | 'whiteboard';
+  step: 'store' | 'employee-info' | 'reviews' | 'area' | 'shift' | 'subcategory' | 'quiz' | 'whiteboard-confirmation' | 'shift-phase' | 'tasks' | 'success' | 'whiteboard';
   selectedStore: string | null;
   selectedArea: string | null;
   selectedAreaName?: string | null;

@@ -1,3 +1,4 @@
+import { appFetch } from "@/lib/app-access";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Bike, Car, CheckCircle2, Clock, Loader2, MapPin, Phone, Printer, Store, User, UtensilsCrossed, AlertCircle } from "lucide-react";
@@ -31,7 +32,7 @@ export function useTerminalCatering(state: EmployeeWorkflowState, active: boolea
   const { data } = useQuery<{ date: string; events: TerminalCateringEvent[]; printMode?: "usb" | "cloud" }>({
     queryKey: ["/api/terminal/catering-today", store, shift],
     queryFn: async () => {
-      const res = await fetch(`/api/terminal/catering-today?store=${encodeURIComponent(store!)}&shift=${encodeURIComponent(shift!)}`);
+      const res = await appFetch(`/api/terminal/catering-today?store=${encodeURIComponent(store!)}&shift=${encodeURIComponent(shift!)}`);
       if (!res.ok) throw new Error("Catering-Infos konnten nicht geladen werden.");
       return res.json();
     },
@@ -126,7 +127,7 @@ function PrintButton({ event, state }: { event: TerminalCateringEvent; state: Em
     let cancelled = false;
     const timer = setInterval(async () => {
       try {
-        const res = await fetch(`/api/terminal/catering-print/${encodeURIComponent(print.jobId)}`);
+        const res = await appFetch(`/api/terminal/catering-print/${encodeURIComponent(print.jobId)}`);
         const body = await res.json();
         if (cancelled) return;
         if (body.status === "done") setPrint({ kind: "done" });
@@ -153,7 +154,7 @@ function PrintButton({ event, state }: { event: TerminalCateringEvent; state: Em
     }
     setPrint({ kind: "sending" });
     try {
-      const res = await fetch("/api/terminal/catering-print", {
+      const res = await appFetch("/api/terminal/catering-print", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ eventId: event.id, store: state.selectedStore, shift: state.selectedShift }),

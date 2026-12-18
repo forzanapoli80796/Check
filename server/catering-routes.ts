@@ -15,7 +15,7 @@ function signature(payload: string) {
 export function setCateringAdminCookie(res: Response) {
   const payload = `${Date.now() + 8 * 60 * 60 * 1000}.${randomUUID()}`;
   res.cookie(COOKIE, `${payload}.${signature(payload)}`, {
-    httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production",
+    httpOnly: true, sameSite: "strict", secure: true, partitioned: true,
     maxAge: 8 * 60 * 60 * 1000, path: "/api/catering-events",
   });
 }

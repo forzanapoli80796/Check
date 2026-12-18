@@ -1,3 +1,5 @@
+import { appFetch } from "@/lib/app-access";
+import { rememberAccess } from "@/lib/review-access";
 import { useState, type FormEvent } from "react";
 import { useLocation } from "wouter";
 import { useMutation } from "@tanstack/react-query";
@@ -15,14 +17,16 @@ export default function ManagementLogin() {
   const [error, setError] = useState("");
 
   const verify = useMutation({
+    retry:false,
     mutationFn: async (value: string) => {
-      const response = await fetch("/api/management/verify", {
+      const response = await appFetch("/api/management/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ code: value }),
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.message || "Anmeldung fehlgeschlagen.");
+      rememberAccess(response);
       return body;
     },
     onSuccess: () => {

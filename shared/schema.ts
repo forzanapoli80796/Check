@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, jsonb, boolean, integer, date } from "drizzle-orm/pg-core";
+import { pgTable, primaryKey, text, varchar, timestamp, jsonb, boolean, integer, date } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -354,4 +354,38 @@ export const cateringPrintJobs = pgTable("catering_print_jobs", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
   fetchedAt: timestamp("fetched_at"),
   finishedAt: timestamp("finished_at"),
+});
+
+// Append-only: a new revision never changes the original checklist or earlier notes.
+export const checklistReviews = pgTable('checklist_reviews', {
+  id: text('id').primaryKey(),
+  date: date('date').notNull(),
+  store: text('store').notNull(),
+  categoryId: text('category_id').notNull(),
+  shiftType: text('shift_type').notNull(),
+  revision: integer('revision').notNull(),
+  details: jsonb('details').$type<import('./checklist-reviews').ReviewFields>().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const dailyDoughChecks = pgTable('daily_dough_checks', {
+  date: date('date').notNull(),
+  store: text('store').notNull(),
+  checked: boolean('checked').notNull(),
+  adjustment: text('adjustment').notNull(),
+  author: text('author').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, table => [primaryKey({ columns: [table.date, table.store] })]);
+
+export const accessSessions = pgTable('access_sessions', {
+  id: text('id').primaryKey(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  roleKey: text('role_key'),
+  roleExpiresAt: timestamp('role_expires_at', { withTimezone: true }),
+  role: text('role'),
+});
+export const accessLimits = pgTable('access_limits', {
+  id: text('id').primaryKey(),
+  attempts: integer('attempts').notNull(),
+  untilTime: timestamp('until_time', { withTimezone: true }).notNull(),
 });

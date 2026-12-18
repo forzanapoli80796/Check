@@ -1,3 +1,4 @@
+import { guard } from './access';
 import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
@@ -8,36 +9,25 @@ import { startMhdMailWorker } from "./mhd-mail-queue";
 import { MANAGEMENT_CATEGORY_NAME, MANAGEMENT_SUBCATEGORIES } from "@shared/management";
 
 const app = express();
+app.disable('x-powered-by');
+app.use((_req,res,next)=>{
+  res.set('X-Content-Type-Options','nosniff').set('Referrer-Policy','no-referrer');
+  next();
+});
+app.use(guard);
+app.use(['/api/access/login','/api/admin/verify','/api/management/verify'],express.json({limit:'8kb'}));
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 app.use((req, res, next) => {
   const start = Date.now();
   const path = req.path;
-  let capturedJsonResponse: Record<string, any> | undefined = undefined;
-
-  const originalResJson = res.json;
-  res.json = function (bodyJson, ...args) {
-    capturedJsonResponse = bodyJson;
-    return originalResJson.apply(res, [bodyJson, ...args]);
-  };
-
-  res.on("finish", () => {
-    const duration = Date.now() - start;
-    if (path.startsWith("/api")) {
-      let logLine = `${req.method} ${path} ${res.statusCode} in ${duration}ms`;
-      if (capturedJsonResponse) {
-        logLine += ` :: ${JSON.stringify(capturedJsonResponse)}`;
-      }
-
-      if (logLine.length > 80) {
-        logLine = logLine.slice(0, 79) + "…";
-      }
-
-      log(logLine);
+  res.on('finish', () => {
+    if (path.startsWith('/api/')) {
+      const label = /^\/api\/(cloudprnt|epson-sdp)\//.test(path) ? '/api/printer' : path;
+      log(`${req.method} ${label} ${res.statusCode} in ${Date.now()-start}ms`);
     }
   });
-
   next();
 });
 
@@ -220,15 +210,8 @@ app.use((req, res, next) => {
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
-    const message = err.message || "Internal Server Error";
-
-    console.error("Server error:", err);
-    res.status(status).json({ message });
-    
-    // Don't throw in production to prevent process crash
-    if (app.get("env") === "development") {
-      throw err;
-    }
+    console.error('Request failed:',status);
+    res.status(status).json({message: status >= 500 ? 'Serverfehler.' : 'Ungültige Anfrage.'});
   });
 
   // importantly only setup vite in development and after

@@ -1,9 +1,22 @@
+import { useEffect } from 'react';
+import { appFetch } from '@/lib/app-access';
+import { accessHeaders, clearAccess } from '@/lib/review-access';
+import { MANAGEMENT_SESSION_KEY } from '@shared/management';
+import { queryClient } from '@/lib/queryClient';
 import { useLocation } from "wouter";
 import { User, Settings, Cookie, Briefcase } from "lucide-react";
 import AppLogo from "@/components/app-logo";
 import { useLanguage } from "@/contexts/LanguageContext";
 
 export default function RoleSelection() {
+  useEffect(() => {
+    if (accessHeaders()['X-Review-Access']) {
+      void appFetch('/api/access/leave-role',{method:'POST'}).catch(()=>{});
+    }
+    clearAccess();
+    sessionStorage.removeItem(MANAGEMENT_SESSION_KEY);
+    queryClient.clear();
+  }, []);
   const [, navigate] = useLocation();
   const { t } = useLanguage();
 

@@ -1,3 +1,4 @@
+import MissingChecklists from "@/components/admin-tabs/missing-checklists";
 import { useEffect, useState } from "react";
 import { isManagementRoute, isManagementSession } from "@/lib/management";
 import { useLocation, Link } from "wouter";
@@ -115,6 +116,12 @@ export default function EmployeeWorkflow() {
         return <StoreSelection state={state} updateState={updateState} goBack={goBack} />;
       case 'employee-info':
         return <EmployeeInfo state={state} updateState={updateState} goBack={goBack} />;
+      case 'reviews':
+        return <>
+          <h1 className="mb-4 text-xl font-semibold">Betriebsleiter · {state.selectedStore}</h1>
+          <MissingChecklists management={{store:state.selectedStore!,author:state.employeeName,proceed:()=>updateState({step:'tasks'})}} />
+          <Button variant="outline" className="w-full" onClick={goBack}><ArrowLeft size={16} className="mr-2"/>Zurück</Button>
+        </>;
       case 'area':
         return <AreaSelection state={state} updateState={updateState} goBack={goBack} />;
       case 'shift':

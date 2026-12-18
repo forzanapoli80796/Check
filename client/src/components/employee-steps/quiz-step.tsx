@@ -1,3 +1,4 @@
+import { appFetch } from "@/lib/app-access";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
@@ -34,7 +35,7 @@ export default function QuizStep({ state, updateState, goBack, onCorrect }: Quiz
       const url = excludeId
         ? `/api/terminal-quiz/random?exclude=${excludeId}`
         : "/api/terminal-quiz/random";
-      const res = await fetch(url, { cache: "no-store" });
+      const res = await appFetch(url, { cache: "no-store" });
       if (!res.ok) throw new Error("No questions");
       return res.json();
     },

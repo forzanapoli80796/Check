@@ -1,3 +1,4 @@
+import { appFetch } from "@/lib/app-access";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -90,7 +91,7 @@ export default function SubmittedLists() {
         url += `?${params.toString()}`;
       }
       
-      const response = await fetch(url);
+      const response = await appFetch(url);
       return response.json();
     },
   });
@@ -107,7 +108,7 @@ export default function SubmittedLists() {
     queryKey: ['/api/inventory-items/checklist', selectedChecklist?.id],
     queryFn: async () => {
       if (!selectedChecklist?.id) return [];
-      const response = await fetch(`/api/inventory-items/checklist/${selectedChecklist.id}`);
+      const response = await appFetch(`/api/inventory-items/checklist/${selectedChecklist.id}`);
       const data = await response.json();
       return data;
     },

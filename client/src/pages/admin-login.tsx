@@ -1,3 +1,4 @@
+import { rememberAccess } from "@/lib/review-access";
 import { useState } from "react";
 import { useLocation, Link } from "wouter";
 import { useMutation } from "@tanstack/react-query";
@@ -18,13 +19,15 @@ export default function AdminLogin() {
   const verifyMutation = useMutation({
     mutationFn: async (adminCode: string) => {
       const response = await apiRequest("POST", "/api/admin/verify", { code: adminCode });
+      rememberAccess(response);
       return response.json();
     },
     onSuccess: () => {
       navigate("/admin");
     },
-    onError: () => {
-      setError("Ungültiger Code. Bitte versuche es erneut.");
+    retry: false,
+    onError: (err: Error) => {
+      setError(err.message.startsWith("429:") ? "Zu viele Versuche. Bitte in 15 Minuten erneut versuchen." : "Anmeldung fehlgeschlagen. Bitte erneut versuchen.");
     },
   });
 
@@ -52,7 +55,7 @@ export default function AdminLogin() {
               <h2 className="text-2xl font-medium text-center mb-6">Admin-Code eingeben</h2>
               <div className="space-y-4">
                 <Input
-                  type="text"
+                  type="password"
                   name="forzacheck-admin"
                   autoComplete="off"
                   placeholder="Code eingeben"

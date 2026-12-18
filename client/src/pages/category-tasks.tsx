@@ -1,3 +1,4 @@
+import { appFetch } from "@/lib/app-access";
 import { useState } from "react";
 import { useLocation, Link } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -64,7 +65,7 @@ export default function CategoryTasks() {
 
   const createMutation = useMutation({
     mutationFn: async (taskData: any) => {
-      const response = await fetch("/api/tasks", {
+      const response = await appFetch("/api/tasks", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -95,7 +96,7 @@ export default function CategoryTasks() {
 
   const updateMutation = useMutation({
     mutationFn: async ({ id, ...taskData }: any) => {
-      const response = await fetch(`/api/tasks/${id}`, {
+      const response = await appFetch(`/api/tasks/${id}`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
@@ -123,7 +124,7 @@ export default function CategoryTasks() {
 
   const deleteMutation = useMutation({
     mutationFn: async (taskId: string) => {
-      const response = await fetch(`/api/tasks/${taskId}`, {
+      const response = await appFetch(`/api/tasks/${taskId}`, {
         method: "DELETE",
       });
       if (!response.ok) throw new Error('Failed to delete task');
